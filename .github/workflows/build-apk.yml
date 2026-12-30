@@ -2,8 +2,10 @@ name: Build VeloShare APK
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-debug-apk:
@@ -26,8 +28,9 @@ jobs:
       - name: Accept licenses & install SDK components
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;35.0.0" || true
+          sdkmanager "platform-tools" || true
           sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0" || true
+          sdkmanager "build-tools;36.0.0" || sdkmanager "build-tools;35.0.0" || true
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -67,3 +70,12 @@ jobs:
           name: VeloShare-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: VeloShare APK (Última versão)
+          body: Instalador direto do VeloShare pronto para baixar e instalar no Android.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: "true"
