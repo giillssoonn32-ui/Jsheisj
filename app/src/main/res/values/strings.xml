@@ -1,0 +1,94 @@
+<resources>
+    <string name="app_name">VeloShare</string>
+    <string name="app_tagline">Envio sem fio sem perda de qualidade</string>
+
+    <!-- Navigation -->
+    <string name="nav_nearby">Próximos</string>
+    <string name="nav_vault">Cofre</string>
+    <string name="nav_link">Link e QR</string>
+    <string name="nav_history">Atividade</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Nearby Screen -->
+    <string name="nearby_title">Transferência Direta</string>
+    <string name="nearby_status_scanning">Procurando dispositivos na rede…</string>
+    <string name="nearby_status_offline">Sem conexão Wi-Fi local</string>
+    <string name="nearby_status_hidden">Dispositivo oculto</string>
+    <string name="nearby_visibility_everyone">Todos próximos</string>
+    <string name="nearby_visibility_hidden">Oculto</string>
+    <string name="nearby_visibility_link_only">Somente link</string>
+    <string name="nearby_pick_media">Fotos e vídeos</string>
+    <string name="nearby_pick_files">Documentos e pastas</string>
+    <string name="nearby_send_ready">Pronto para enviar</string>
+    <string name="nearby_empty_title">Nenhum par VeloShare detectado</string>
+    <string name="nearby_empty_desc">Abra o VeloShare em outro Android na mesma rede Wi-Fi para descoberta direta, ou gere um QR Code para enviar para Windows, Chromebook, iPhone, iPad e Mac.</string>
+    <string name="nearby_use_qr_cta">Enviar por QR Code</string>
+    <string name="nearby_rescan">Atualizar busca</string>
+    <string name="nearby_clear_selection">Limpar</string>
+    <string name="nearby_send_to_peer">Enviar agora</string>
+    <string name="nearby_selected_count">%1$d item(ns) • %2$s</string>
+
+    <!-- Link & QR Screen -->
+    <string name="link_title">Link e QR Code</string>
+    <string name="link_banner_title">Portal Universal sem app</string>
+    <string name="link_banner_desc">Funciona com Android, Windows, Chromebook, iPhone, iPad e macOS pelo navegador em qualidade original.</string>
+    <string name="link_mode_send">Enviar arquivos</string>
+    <string name="link_mode_receive">Receber via web</string>
+    <string name="link_create_session">Gerar link e QR Code</string>
+    <string name="link_add_files">Selecionar arquivos</string>
+    <string name="link_stop_session">Encerrar sessão</string>
+    <string name="link_copy_url">Copiar link</string>
+    <string name="link_share_url">Compartilhar</string>
+    <string name="link_copied_toast">Link copiado para a área de transferência</string>
+    <string name="link_expires_in">Expira em %1$s</string>
+    <string name="link_pin_label">PIN de proteção</string>
+    <string name="link_pin_enabled">PIN ativo</string>
+    <string name="link_pin_disabled">Sem PIN</string>
+    <string name="link_quota_title">Cota diária de envio</string>
+    <string name="link_quota_limits">Limites: até 1.000 arquivos • 10 GB/arquivo • 10 GB/dia</string>
+    <string name="link_receive_title">Receber de iPhone, Mac ou PC</string>
+    <string name="link_receive_desc">Escaneie o QR Code no outro aparelho para abrir a página segura de envio direto pelo navegador.</string>
+    <string name="link_receive_start">Ativar portal de recebimento</string>
+    <string name="link_receive_stop">Desativar portal</string>
+    <string name="link_receive_waiting">Aguardando uploads pelo navegador…</string>
+
+    <!-- History Screen -->
+    <string name="history_title">Atividade</string>
+    <string name="history_search_hint">Buscar por arquivo ou aparelho…</string>
+    <string name="history_filter_all">Todos</string>
+    <string name="history_filter_sent">Enviados</string>
+    <string name="history_filter_received">Recebidos</string>
+    <string name="history_empty_title">Nenhuma transferência ainda</string>
+    <string name="history_empty_desc">Seus arquivos enviados e recebidos por transferência direta, QR Code ou portal web aparecerão aqui com verificação SHA-256.</string>
+    <string name="history_open">Abrir</string>
+    <string name="history_share">Compartilhar</string>
+    <string name="history_delete">Remover</string>
+    <string name="history_verified">SHA-256 verificado</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Ajustes e Sistema</string>
+    <string name="settings_device_name">Nome do dispositivo</string>
+    <string name="settings_visibility">Visibilidade na rede</string>
+    <string name="settings_verify_hash">Verificar integridade SHA-256</string>
+    <string name="settings_verify_hash_desc">Calcula e valida o checksum de cada arquivo em qualidade original</string>
+    <string name="settings_auto_pin">Exigir PIN por padrão em links</string>
+    <string name="settings_auto_pin_desc">Gera um código de 4 dígitos para proteger links temporários</string>
+    <string name="settings_default_expiry">Expiração padrão de links</string>
+    <string name="settings_dark_mode">Tema escuro de estúdio</string>
+    <string name="settings_dark_mode_desc">Interface de alto contraste inspirada em painéis de rede</string>
+    <string name="settings_diagnostics">Diagnóstico de rede</string>
+    <string name="settings_clear_history">Limpar histórico</string>
+    <string name="settings_clear_history_confirm">Tem certeza de que deseja apagar todo o registro de transferências locais?</string>
+    <string name="settings_save">Salvar</string>
+    <string name="settings_cancel">Cancelar</string>
+    <string name="settings_confirm">Confirmar</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_qr_code">Código QR para acesso ao link de transferência</string>
+    <string name="cd_app_brand">Logo VeloShare</string>
+    <string name="cd_cross_platform_banner">Ilustração de compartilhamento entre celular, notebook e tablet</string>
+    <string name="cd_empty_history">Ilustração de pasta vazia com ondas sem fio</string>
+    <string name="cd_remove_file">Remover arquivo selecionado</string>
+    <string name="cd_device_avatar">Ícone do dispositivo próximo</string>
+    <string name="cd_transfer_direction">Direção da transferência</string>
+</resources>

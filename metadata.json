@@ -1,0 +1,6 @@
+{
+  "name": "VeloShare",
+  "description": "Transferência sem fio rápida e sem perda entre dispositivos próximos, envio por QR Code ou link temporário e portal universal para Android, Windows e Apple.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
