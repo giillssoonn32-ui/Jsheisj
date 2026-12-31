@@ -738,7 +738,14 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
             refreshNetworkStatus(port)
             val net = _networkStatus.value
             val p2pIp = wifiDirectManager.state.value.groupOwnerIp
-            val hostIp = if (p2pIp.isNotBlank() && wifiDirectManager.state.value.isConnected) p2pIp else net.ipAddress
+            val hostIp = when {
+                p2pIp.isNotBlank() && wifiDirectManager.state.value.isConnected -> p2pIp
+                net.isConnected && net.ipAddress.isNotBlank() && net.ipAddress != "127.0.0.1" -> net.ipAddress
+                else -> "127.0.0.1"
+            }
+            if (hostIp == "127.0.0.1") {
+                _events.emit("Sem Wi-Fi detectado! Conecte ambos os celulares no mesmo Wi-Fi (ou ative o Roteador Wi-Fi).")
+            }
 
             val apkInfo = withContext(Dispatchers.IO) {
                 val apkFile = File(app.applicationInfo.sourceDir)

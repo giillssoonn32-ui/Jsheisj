@@ -136,14 +136,49 @@ fun AppInviteQrDialog(
 
                 Text(
                     text = if (isLightMode) {
-                        "O celular secundário abre no navegador sem baixar nada e já envia arquivos ou pastas inteiras direto pelo Wi-Fi."
+                        "Este link abre no navegador (sem instalar app) para enviar arquivos ou pastas. Para instalar o app, toque na aba \"App Cofre\"."
                     } else {
-                        "Para o celular primário varrer pastas do secundário com aceite e PIN, o Android exige o app instalado."
+                        "Aponte a câmera ou compartilhe o arquivo para instalar o VeloShare e liberar pastas do Cofre com aceite e PIN."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+
+                val hasValidLanIp = activeUrl.startsWith("http://") &&
+                    !activeUrl.contains("127.0.0.1") &&
+                    !activeUrl.contains("://:")
+
+                if (!hasValidLanIp) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Sem Wi-Fi detectado! Conecte os dois celulares na mesma rede Wi-Fi (ou ative o Roteador Wi-Fi de um deles) e gere o convite novamente — dados móveis (4G/5G) não funcionam para este link.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Importante: o outro celular precisa estar no mesmo Wi-Fi deste aparelho (não funciona no 4G/5G).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
