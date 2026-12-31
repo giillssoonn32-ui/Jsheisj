@@ -68,14 +68,22 @@ class NearbyDiscoveryManager(private val context: Context) {
 
     private var udpListenJob: Job? = null
     private var udpBroadcastJob: Job? = null
+    private var subnetScanJob: Job? = null
     private var udpSocket: DatagramSocket? = null
 
+    private val knownHosts = ConcurrentHashMap<String, Int>()
     private val peerLastSeen = ConcurrentHashMap<String, Long>()
     private val resolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
     private val isResolving = AtomicBoolean(false)
 
     fun setLocalDeviceId(id: String) {
         if (id.isNotBlank()) localDeviceId = id
+    }
+
+    fun registerKnownPeerHint(host: String, port: Int) {
+        if (host.isNotBlank() && host != "127.0.0.1" && port > 0) {
+            knownHosts[host] = port
+        }
     }
 
     private fun acquireMulticastLock() {
@@ -171,17 +179,17 @@ class NearbyDiscoveryManager(private val context: Context) {
         stopDiscovery()
         acquireMulticastLock()
         startUdpListener()
-        _discoveryStatus.value = "Procurando aparelhos VeloShare na rede Wi-Fi…"
+        startSubnetSweep()
+        _discoveryStatus.value = "Varrendo rede Wi-Fi por aparelhos VeloShare…"
 
         if (nsdManager == null) {
-            _isDiscovering.value = udpListenJob?.isActive == true
+            _isDiscovering.value = true
             return
         }
 
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) {
                 _isDiscovering.value = true
-                _discoveryStatus.value = "Procurando aparelhos VeloShare na rede Wi-Fi…"
             }
 
             override fun onServiceFound(service: NsdServiceInfo) {
@@ -196,13 +204,15 @@ class NearbyDiscoveryManager(private val context: Context) {
             }
 
             override fun onDiscoveryStopped(serviceType: String) {
-                _isDiscovering.value = udpListenJob?.isActive == true
+                _isDiscovering.value = udpListenJob?.isActive == true || subnetScanJob?.isActive == true
             }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                // Keep UDP discovery alive even if router/OEM blocks mDNS
-                _isDiscovering.value = udpListenJob?.isActive == true
-                _discoveryStatus.value = "Buscando via broadcast Wi-Fi (mDNS cód. $errorCode)…"
+                // Keep UDP + TCP subnet sweep alive even if router/OEM blocks mDNS
+                _isDiscovering.value = true
+                if (_peers.value.isEmpty()) {
+                    _discoveryStatus.value = "Buscando via varredura Wi-Fi direta…"
+                }
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -214,13 +224,14 @@ class NearbyDiscoveryManager(private val context: Context) {
         runCatching {
             nsdManager?.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure {
-            _isDiscovering.value = udpListenJob?.isActive == true
-            _discoveryStatus.value = "Buscando via broadcast Wi-Fi…"
+            _isDiscovering.value = true
         }
     }
 
     fun stopDiscovery() {
         stopUdpListener()
+        subnetScanJob?.cancel()
+        subnetScanJob = null
         resolveQueue.clear()
         isResolving.set(false)
         val listener = discoveryListener
@@ -230,6 +241,53 @@ class NearbyDiscoveryManager(private val context: Context) {
         }
         _isDiscovering.value = false
         if (!_isAdvertising.value) releaseMulticastLock()
+    }
+
+    private fun startSubnetSweep() {
+        subnetScanJob?.cancel()
+        subnetScanJob = scope.launch {
+            while (isActive) {
+                if (!NetworkUtils.hasLocalNetworkPermission(context)) break
+                val net = NetworkUtils.detectLocalNetwork(context)
+                if (net.isWifiOrLan && net.ipAddress.isNotBlank() && net.ipAddress != "127.0.0.1") {
+                    _isDiscovering.value = true
+                    if (_peers.value.isEmpty()) {
+                        val subnetPrefix = net.ipAddress.substringBeforeLast(".")
+                        _discoveryStatus.value = "Varrendo Wi-Fi ($subnetPrefix.x)…"
+                    }
+
+                    // Probe known paired hosts first for instant reconnection
+                    for ((host, port) in knownHosts.entries) {
+                        if (host != net.ipAddress) {
+                            SubnetPeerScanner.probeKnownHost(host, port, localDeviceId) { peer ->
+                                upsertPeer(peer)
+                            }
+                        }
+                    }
+
+                    // Full fast TCP /api/ping sweep across the local /24 subnet
+                    SubnetPeerScanner.scanSubnet(
+                        localIp = net.ipAddress,
+                        localDeviceId = localDeviceId
+                    ) { peer ->
+                        upsertPeer(peer)
+                    }
+
+                    pruneStalePeers()
+                    if (_peers.value.isEmpty()) {
+                        val subnetPrefix = net.ipAddress.substringBeforeLast(".")
+                        _discoveryStatus.value = "Nenhum outro VeloShare ativo em $subnetPrefix.x"
+                    } else {
+                        _discoveryStatus.value = "${_peers.value.size} dispositivo(s) VeloShare pronto(s)"
+                    }
+                } else {
+                    _discoveryStatus.value = "Conecte ambos os celulares no mesmo Wi-Fi"
+                }
+
+                // Re-scan gently: faster if nothing found yet, slower once connected
+                delay(if (_peers.value.isEmpty()) 8_000L else 20_000L)
+            }
+        }
     }
 
     private fun startUdpBeacon(deviceName: String, port: Int) {
@@ -368,7 +426,9 @@ class NearbyDiscoveryManager(private val context: Context) {
 
                     override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                         try {
-                            val host = serviceInfo.host?.hostAddress ?: return
+                            val rawHost = serviceInfo.host?.hostAddress ?: return
+                            // Skip link-local IPv6 addresses (e.g., fe80::...) that break direct HTTP URLs
+                            if (rawHost.contains(":")) return
                             if (serviceInfo.serviceName == registeredServiceName) return
                             val remoteId = runCatching {
                                 serviceInfo.attributes["id"]?.decodeToString()
@@ -388,7 +448,7 @@ class NearbyDiscoveryManager(private val context: Context) {
                                 NearbyPeer(
                                     id = remoteId?.takeIf { it.isNotBlank() } ?: serviceInfo.serviceName,
                                     name = displayName,
-                                    host = host,
+                                    host = rawHost,
                                     port = serviceInfo.port,
                                     platform = platform
                                 )
@@ -411,6 +471,7 @@ class NearbyDiscoveryManager(private val context: Context) {
     private fun upsertPeer(peer: NearbyPeer) {
         val now = System.currentTimeMillis()
         peerLastSeen[peer.id] = now
+        knownHosts[peer.host] = peer.port
         val current = _peers.value.toMutableList()
         current.removeAll { it.id == peer.id || (it.host == peer.host && it.port == peer.port) }
         current.add(peer)
@@ -421,7 +482,7 @@ class NearbyDiscoveryManager(private val context: Context) {
     private fun pruneStalePeers() {
         val now = System.currentTimeMillis()
         val staleIds = peerLastSeen.entries
-            .filter { now - it.value > peerStaleMs }
+            .filter { now - it.value > 35_000L }
             .map { it.key }
             .toSet()
         if (staleIds.isNotEmpty()) {

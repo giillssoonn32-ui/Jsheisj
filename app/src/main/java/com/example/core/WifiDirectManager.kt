@@ -107,12 +107,19 @@ class WifiDirectManager(private val context: Context) {
                         isDiscovering = true,
                         statusMessage = "Procurando aparelhos sem roteador…"
                     )
+                    requestPeers()
                 }
 
                 override fun onFailure(reason: Int) {
+                    val hint = when (reason) {
+                        WifiP2pManager.ERROR -> "Ative o Wi-Fi e a Localização do aparelho e tente novamente"
+                        WifiP2pManager.P2P_UNSUPPORTED -> "Wi-Fi Direct não suportado neste aparelho"
+                        WifiP2pManager.BUSY -> "Wi-Fi ocupado. Aguarde alguns segundos e tente de novo"
+                        else -> "Falha na busca P2P (cód. $reason)"
+                    }
                     _state.value = _state.value.copy(
                         isDiscovering = false,
-                        statusMessage = "Falha na busca P2P (cód. $reason)"
+                        statusMessage = hint
                     )
                 }
             }

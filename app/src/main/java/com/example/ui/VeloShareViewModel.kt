@@ -219,8 +219,12 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             trustedPeers.collect { peers ->
                 activeGrantsByToken.clear()
-                peers.filter { !it.isRevoked && it.direction == "OUTBOUND_GRANT" }
-                    .forEach { activeGrantsByToken[it.token] = it }
+                peers.forEach { p ->
+                    discoveryManager.registerKnownPeerHint(p.host, p.port)
+                    if (!p.isRevoked && p.direction == "OUTBOUND_GRANT") {
+                        activeGrantsByToken[p.token] = p
+                    }
+                }
             }
         }
     }

@@ -463,7 +463,7 @@ fun NearbyScreen(
                             )
                         }
 
-                        if (wifiDirectState.isDiscovering && !wifiDirectState.isConnected) {
+                        if ((wifiDirectState.isDiscovering || wifiDirectState.statusMessage != "Desativado") && !wifiDirectState.isConnected) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -472,11 +472,13 @@ fun NearbyScreen(
                                 Text(
                                     text = wifiDirectState.statusMessage,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (wifiDirectState.isDiscovering) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(onClick = onCreateWifiDirectGroup) {
-                                    Text("Criar grupo")
+                                if (wifiDirectState.isDiscovering) {
+                                    TextButton(onClick = onCreateWifiDirectGroup) {
+                                        Text("Criar grupo")
+                                    }
                                 }
                             }
                         }
