@@ -330,6 +330,7 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                             onRemoveFile = viewModel::removeSelectedFile,
                             onClearFiles = viewModel::clearSelectedFiles,
                             onSendToPeer = viewModel::sendSelectedToPeer,
+                            onShareSelectedFiles = { viewModel.shareSelectedFilesViaSystem(context) },
                             onRequestVaultAccess = { peer ->
                                 viewModel.requestAccessToPeer(peer, VaultAccessMode.READ_ONLY)
                             },

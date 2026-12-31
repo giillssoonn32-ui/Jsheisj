@@ -556,11 +556,21 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
     fun openRemoteVault(peer: TrustedPeerEntity) {
         val mode = runCatching { VaultAccessMode.valueOf(peer.accessMode) }
             .getOrDefault(VaultAccessMode.READ_ONLY)
+        val livePeer = nearbyPeers.value.firstOrNull {
+            it.id == peer.peerId || it.name.equals(peer.peerName, ignoreCase = true)
+        }
+        val targetHost = livePeer?.host ?: peer.host
+        val targetPort = livePeer?.port ?: peer.port
+        if (livePeer != null && (livePeer.host != peer.host || livePeer.port != peer.port)) {
+            viewModelScope.launch {
+                vaultRepo.upsertTrustedPeer(peer.copy(host = livePeer.host, port = livePeer.port))
+            }
+        }
         _remoteBrowser.value = RemoteVaultBrowserState(
             peerId = peer.peerId,
             peerName = peer.peerName,
-            host = peer.host,
-            port = peer.port,
+            host = targetHost,
+            port = targetPort,
             token = peer.token,
             accessMode = mode,
             isLoading = true
@@ -573,17 +583,59 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _remoteBrowser.value ?: return
         viewModelScope.launch {
             _remoteBrowser.value = state.copy(isLoading = true, errorMessage = null)
-            val result = VaultProtocolClient.listRemoteVault(state.host, state.port, state.token)
-            result.onSuccess { items ->
+            var activeHost = state.host
+            var activePort = state.port
+            var result = VaultProtocolClient.listRemoteVault(activeHost, activePort, state.token)
+
+            // If the saved IP:port is unreachable, automatically retry using live NSD/UDP discovery
+            if (result.isFailure && result.exceptionOrNull() !is VaultProtocolClient.VaultHttpException) {
+                val livePeer = nearbyPeers.value.firstOrNull {
+                    it.id == state.peerId || it.name.equals(state.peerName, ignoreCase = true)
+                }
+                if (livePeer != null && (livePeer.host != activeHost || livePeer.port != activePort)) {
+                    val retry = VaultProtocolClient.listRemoteVault(livePeer.host, livePeer.port, state.token)
+                    if (retry.isSuccess || retry.exceptionOrNull() is VaultProtocolClient.VaultHttpException) {
+                        activeHost = livePeer.host
+                        activePort = livePeer.port
+                        result = retry
+                        trustedPeers.value.firstOrNull {
+                            it.direction == "INBOUND_ACCESS" && it.token == state.token
+                        }?.let { existing ->
+                            vaultRepo.upsertTrustedPeer(existing.copy(host = activeHost, port = activePort))
+                        }
+                    }
+                }
+            }
+
+            result.onSuccess { listing ->
+                val hintMessage = when {
+                    listing.items.isNotEmpty() -> null
+                    listing.rootCount == 0 ->
+                        "Nenhuma pasta ou arquivo foi liberado no Cofre de ${state.peerName} ainda. Lá no outro celular, abra a aba Cofre e toque em \"Liberar pasta\"."
+                    listing.accessibleRoots == 0 ->
+                        "O celular ${state.peerName} perdeu permissão de leitura da pasta liberada. Peça para remover e adicionar a pasta novamente lá."
+                    else ->
+                        "A pasta liberada em ${state.peerName} está vazia (ou contém apenas arquivos ocultos)."
+                }
                 _remoteBrowser.value = _remoteBrowser.value?.copy(
+                    host = activeHost,
+                    port = activePort,
                     isLoading = false,
-                    items = items,
-                    errorMessage = null
+                    items = listing.items,
+                    errorMessage = hintMessage
                 )
-            }.onFailure {
+            }.onFailure { err ->
+                val friendlyError = when {
+                    err is VaultProtocolClient.VaultHttpException && err.statusCode == 401 ->
+                        "Acesso expirado ou revogado em ${state.peerName}. Toque em Voltar e peça um novo PIN."
+                    err is VaultProtocolClient.VaultHttpException ->
+                        "Erro ao ler o Cofre de ${state.peerName} (HTTP ${err.statusCode})."
+                    else ->
+                        "Não foi possível alcançar ${state.peerName} em $activeHost:$activePort. Confirme que o VeloShare está aberto no outro celular e no mesmo Wi-Fi."
+                }
                 _remoteBrowser.value = _remoteBrowser.value?.copy(
                     isLoading = false,
-                    errorMessage = "Acesso indisponível, expirado ou revogado pelo outro dispositivo."
+                    errorMessage = friendlyError
                 )
             }
         }
@@ -853,6 +905,59 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
             } else {
                 _events.emit("$okCount de ${files.size} arquivo(s) enviados. Verifique a conexão Wi-Fi.")
             }
+        }
+    }
+
+    fun shareSelectedFilesViaSystem(context: Context) {
+        val files = _selectedFiles.value
+        if (files.isEmpty()) {
+            viewModelScope.launch { _events.emit("Selecione arquivos primeiro para enviar por Bluetooth ou outros apps.") }
+            return
+        }
+        val uris = ArrayList(files.map { it.uri })
+        val commonMime = if (files.map { it.mimeType }.distinct().size == 1) {
+            files.first().mimeType.ifBlank { "*/*" }
+        } else {
+            "*/*"
+        }
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = commonMime
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+                clipData = ClipData.newUri(context.contentResolver, files.first().displayName, uris.first())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = commonMime
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                val clip = ClipData.newUri(context.contentResolver, files.first().displayName, uris.first())
+                for (i in 1 until uris.size) {
+                    clip.addItem(ClipData.Item(uris[i]))
+                }
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        runCatching {
+            val resInfos = context.packageManager.queryIntentActivities(intent, 0)
+            for (info in resInfos) {
+                for (uri in uris) {
+                    context.grantUriPermission(
+                        info.activityInfo.packageName,
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+        }
+        runCatching {
+            val chooser = Intent.createChooser(intent, "Enviar por Bluetooth, Quick Share ou Apps").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }.onFailure {
+            viewModelScope.launch { _events.emit("Não foi possível abrir o compartilhamento do sistema.") }
         }
     }
 

@@ -71,6 +71,23 @@ object FormatUtils {
         }
     }
 
+    fun formatExpiryTime(expiresAtMs: Long): String {
+        if (expiresAtMs <= 0L) return "Ativo até revogar"
+        val remaining = expiresAtMs - System.currentTimeMillis()
+        if (remaining <= 0L) return "Expirado"
+        val totalMinutes = remaining / 60_000L
+        return when {
+            totalMinutes < 1L -> "Expira em < 1 min"
+            totalMinutes < 60L -> "Expira em $totalMinutes min"
+            totalMinutes < 24L * 60L -> {
+                val hours = totalMinutes / 60L
+                val mins = totalMinutes % 60L
+                if (mins > 0L) "Expira em ${hours}h ${mins}m" else "Expira em ${hours}h"
+            }
+            else -> "Expira em ${SimpleDateFormat("dd/MM • HH:mm", ptBr).format(Date(expiresAtMs))}"
+        }
+    }
+
     fun startOfTodayMillis(): Long {
         return Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)

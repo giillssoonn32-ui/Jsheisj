@@ -102,6 +102,7 @@ fun NearbyScreen(
     onRemoveFile: (String) -> Unit,
     onClearFiles: () -> Unit,
     onSendToPeer: (NearbyPeer) -> Unit,
+    onShareSelectedFiles: () -> Unit,
     onRequestVaultAccess: (NearbyPeer) -> Unit,
     onOpenVault: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -349,7 +350,7 @@ fun NearbyScreen(
                 }
             }
 
-            // Advanced Proximity Engine: BLE + Wi-Fi Direct + APK Share
+            // Clear Send & Connection Modes: Wi-Fi, Bluetooth / Apps, QR Code & Invite
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -367,11 +368,13 @@ fun NearbyScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Motor de Proximidade (Quick Mode)",
+                                text = "Como enviar ou conectar",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = if (wifiDirectState.isConnected) "P2P ativo" else bleStatus.take(18),
+                                text = if (wifiDirectState.isConnected) "P2P ativo"
+                                else if (bleActive) "Radar BLE ligado"
+                                else "Escolha um modo",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (bleActive || wifiDirectState.isConnected)
                                     MaterialTheme.colorScheme.secondary
@@ -379,10 +382,34 @@ fun NearbyScreen(
                                 maxLines = 1
                             )
                         }
+
+                        // 3 crystal-clear primary actions
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            FilterChip(
+                                selected = wifiDirectState.isDiscovering || wifiDirectState.isConnected,
+                                onClick = {
+                                    if (wifiDirectState.isDiscovering || wifiDirectState.isConnected) {
+                                        onToggleWifiDirect()
+                                    } else {
+                                        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+                                        } else {
+                                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                        }
+                                        p2pPermLauncher.launch(perms)
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text("Wi-Fi P2P", maxLines = 1) },
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .testTag("toggle_wifidirect_chip")
+                            )
                             FilterChip(
                                 selected = bleActive,
                                 onClick = {
@@ -404,32 +431,10 @@ fun NearbyScreen(
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("BLE", maxLines = 1) },
+                                label = { Text("Bluetooth", maxLines = 1) },
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1.05f)
                                     .testTag("toggle_ble_chip")
-                            )
-                            FilterChip(
-                                selected = wifiDirectState.isDiscovering || wifiDirectState.isConnected,
-                                onClick = {
-                                    if (wifiDirectState.isDiscovering || wifiDirectState.isConnected) {
-                                        onToggleWifiDirect()
-                                    } else {
-                                        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
-                                        } else {
-                                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                        }
-                                        p2pPermLauncher.launch(perms)
-                                    }
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text("Wi-Fi P2P", maxLines = 1) },
-                                modifier = Modifier
-                                    .weight(1.25f)
-                                    .testTag("toggle_wifidirect_chip")
                             )
                             FilterChip(
                                 selected = false,
@@ -437,10 +442,24 @@ fun NearbyScreen(
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Android, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Enviar APK", maxLines = 1) },
+                                label = { Text("Convite", maxLines = 1) },
                                 modifier = Modifier
-                                    .weight(1.25f)
+                                    .weight(0.95f)
                                     .testTag("send_apk_chip")
+                            )
+                        }
+
+                        Text(
+                            text = "• Wi-Fi P2P: cria ligação direta sem roteador entre dois Android.\n• Bluetooth: ativa o radar BLE para detectar aparelhos VeloShare próximos (arquivos saem via botão \"Bluetooth / Apps\" abaixo).\n• Convite: envia o app VeloShare por QR Code, Quick Share ou link.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (bleActive) {
+                            Text(
+                                text = "Status BLE: $bleStatus",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
 
@@ -468,7 +487,7 @@ fun NearbyScreen(
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "Link direto sem roteador ativo • Host ${wifiDirectState.groupOwnerIp}",
+                                    text = "Wi-Fi P2P ativo sem roteador • Host ${wifiDirectState.groupOwnerIp}",
                                     fontFamily = JetBrainsMonoFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary,
@@ -629,28 +648,54 @@ fun NearbyScreen(
                                 )
                             }
 
-                            Button(
-                                onClick = onQuickQrSend,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondary,
-                                    contentColor = MaterialTheme.colorScheme.onSecondary
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("send_via_qr_button")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.QrCode2,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Gerar QR Code e Link Temporário",
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Button(
+                                    onClick = onQuickQrSend,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .testTag("send_via_qr_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.QrCode2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "QR / Link",
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = onShareSelectedFiles,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1.15f)
+                                        .height(50.dp)
+                                        .testTag("send_via_bluetooth_apps_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bluetooth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Bluetooth / Apps",
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }

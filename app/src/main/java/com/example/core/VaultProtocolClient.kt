@@ -22,6 +22,14 @@ import java.util.UUID
 
 object VaultProtocolClient {
 
+    class VaultHttpException(val statusCode: Int, override val message: String) : Exception(message)
+
+    data class RemoteVaultListing(
+        val items: List<AuthorizedVaultItem>,
+        val rootCount: Int,
+        val accessibleRoots: Int
+    )
+
     data class RequestAccessResult(
         val requestId: String,
         val peerName: String,
@@ -129,7 +137,7 @@ object VaultProtocolClient {
         host: String,
         port: Int,
         token: String
-    ): Result<List<AuthorizedVaultItem>> = withContext(Dispatchers.IO) {
+    ): Result<RemoteVaultListing> = withContext(Dispatchers.IO) {
         runCatching {
             val resp = getText(
                 "http://$host:$port/api/vault/list",
@@ -153,7 +161,11 @@ object VaultProtocolClient {
                     )
                 )
             }
-            items
+            RemoteVaultListing(
+                items = items,
+                rootCount = json.optInt("rootCount", items.size),
+                accessibleRoots = json.optInt("accessibleRoots", json.optInt("rootCount", items.size))
+            )
         }
     }
 
@@ -287,7 +299,7 @@ object VaultProtocolClient {
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
         conn.disconnect()
         if (code !in 200..299) {
-            throw IllegalStateException("HTTP $code: $text")
+            throw VaultHttpException(code, "HTTP $code: $text")
         }
         return text
     }
@@ -305,7 +317,7 @@ object VaultProtocolClient {
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
         conn.disconnect()
         if (code !in 200..299) {
-            throw IllegalStateException("HTTP $code: $text")
+            throw VaultHttpException(code, "HTTP $code: $text")
         }
         return text
     }

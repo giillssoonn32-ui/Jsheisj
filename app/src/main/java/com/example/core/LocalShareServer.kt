@@ -78,7 +78,16 @@ class LocalShareServer(
         private set
 
     @Volatile
-    var deviceId: String = UUID.randomUUID().toString()
+    var deviceId: String = loadOrCreateDeviceId(context)
+
+    private fun loadOrCreateDeviceId(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences("veloshare_identity", Context.MODE_PRIVATE)
+        val existing = prefs.getString("device_id", null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = UUID.randomUUID().toString()
+        prefs.edit().putString("device_id", created).apply()
+        return created
+    }
 
     @Volatile
     var deviceName: String = Build.MODEL?.ifBlank { "Android" } ?: "Android"
@@ -127,16 +136,19 @@ class LocalShareServer(
         if (isRunning && listeningPort > 0) return listeningPort
         stop()
 
-        val socket = runCatching {
-            ServerSocket().apply {
-                reuseAddress = true
-                bind(InetSocketAddress("0.0.0.0", preferredPort))
-            }
-        }.getOrElse {
-            ServerSocket().apply {
-                reuseAddress = true
-                bind(InetSocketAddress("0.0.0.0", 0))
-            }
+        var boundSocket: ServerSocket? = null
+        for (candidatePort in preferredPort..(preferredPort + 10)) {
+            boundSocket = runCatching {
+                ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress("0.0.0.0", candidatePort))
+                }
+            }.getOrNull()
+            if (boundSocket != null) break
+        }
+        val socket = boundSocket ?: ServerSocket().apply {
+            reuseAddress = true
+            bind(InetSocketAddress("0.0.0.0", 0))
         }
 
         serverSocket = socket
@@ -471,7 +483,12 @@ class LocalShareServer(
         }
         val requesterId = json.optString("requesterId", remoteHost)
         val requesterName = json.optString("requesterName", "Dispositivo Android").take(36)
-        val requesterHost = json.optString("requesterHost", remoteHost).ifBlank { remoteHost }
+        val rawRequesterHost = json.optString("requesterHost", "").trim()
+        val requesterHost = if (rawRequesterHost.isNotBlank() && rawRequesterHost != "127.0.0.1") {
+            rawRequesterHost
+        } else {
+            remoteHost
+        }
         val requesterPort = json.optInt("requesterPort", 8765)
         val mode = runCatching { VaultAccessMode.valueOf(json.optString("mode")) }
             .getOrDefault(VaultAccessMode.READ_ONLY)
@@ -601,6 +618,7 @@ class LocalShareServer(
             return
         }
         val roots = listener.getVaultRootsSnapshot()
+        val accessibleRoots = roots.count { VaultStorageHelper.isRootAccessible(context, it) }
         val items = VaultStorageHelper.listAuthorizedItems(context, roots)
         val arr = JSONArray()
         for (item in items) {
@@ -620,6 +638,8 @@ class LocalShareServer(
         val resp = JSONObject().apply {
             put("deviceName", deviceName)
             put("mode", grant.accessMode)
+            put("rootCount", roots.size)
+            put("accessibleRoots", accessibleRoots)
             put("items", arr)
         }.toString()
         sendJson(output, 200, "OK", resp)

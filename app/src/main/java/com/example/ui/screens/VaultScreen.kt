@@ -246,6 +246,46 @@ fun VaultScreen(
                 }
             }
 
+            // Warning when another device is authorized but no folder has been shared yet!
+            if (outboundGrants.isNotEmpty() && vaultRoots.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Nenhuma pasta liberada para ${outboundGrants.first().peerName}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "O acesso foi aceito, mas você ainda precisa escolher quais pastas ou arquivos este aparelho poderá ver.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                            )
+                            Button(
+                                onClick = { folderPicker.launch(null) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("warning_authorize_folder_button")
+                            ) {
+                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Liberar pasta agora")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Quick Actions: Connect by IP & Invite Secondary Phone
             item {
                 Row(
@@ -322,15 +362,22 @@ fun VaultScreen(
                 }
             }
 
-            // Nearby Discovered Peers quick pair
-            if (nearbyPeers.isNotEmpty()) {
+            // Nearby Discovered Peers quick pair (exclude already-paired inbound peers)
+            val unpairedNearby = nearbyPeers.filter { candidate ->
+                inboundPeers.none { paired ->
+                    paired.peerId == candidate.id ||
+                        (paired.host == candidate.host && paired.port == candidate.port) ||
+                        paired.peerName.equals(candidate.name, ignoreCase = true)
+                }
+            }
+            if (unpairedNearby.isNotEmpty()) {
                 item {
                     Text(
                         text = "Solicitar acesso na rede",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                items(nearbyPeers, key = { "req_${it.id}" }) { peer ->
+                items(unpairedNearby, key = { "req_${it.id}" }) { peer ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -537,11 +584,7 @@ private fun TrustedPeerCard(
 ) {
     val modeLabel = runCatching { VaultAccessMode.valueOf(peer.accessMode).shortLabel }
         .getOrDefault("Leitura")
-    val expiryText = if (peer.expiresAtMs > 0L) {
-        "Expira ${FormatUtils.formatRelativeTime(peer.expiresAtMs)}"
-    } else {
-        "Ativo até revogar"
-    }
+    val expiryText = FormatUtils.formatExpiryTime(peer.expiresAtMs)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -661,9 +704,11 @@ private fun RemoteVaultBrowserView(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Cofre autorizado • ${state.accessMode.shortLabel}",
+                            text = "Cofre autorizado • ${state.accessMode.shortLabel} • ${state.host}:${state.port}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(onClick = onRefresh) {
