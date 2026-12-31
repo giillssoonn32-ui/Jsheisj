@@ -24,54 +24,63 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
 
-      - name: Accept licenses & install SDK components
+      - name: Install Android SDK licenses & platform
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" || true
-          sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0" || true
-          sdkmanager "build-tools;36.0.0" || sdkmanager "build-tools;35.0.0" || true
+          sdkmanager "build-tools;36.0.0" "build-tools;35.0.0" || true
+          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37" || true
+          ls -la "$ANDROID_HOME/platforms" || true
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Ensure debug.keystore exists
+      - name: Prepare .env and verified debug.keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          [ -f .env ] || cp .env.example .env || touch .env
+          rm -f debug.keystore
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Build Debug APK
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --stacktrace
-          else
-            gradle :app:assembleDebug --stacktrace
-          fi
+          gradle :app:assembleDebug \
+            --no-configuration-cache \
+            --no-daemon \
+            -Dorg.gradle.jvmargs=-Xmx3g \
+            --stacktrace
+
+      - name: Verify APK output
+        run: ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload VeloShare APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VeloShare-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Publish APK to GitHub Releases (latest)
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
