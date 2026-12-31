@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.VeloIcons
+
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -19,14 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,7 +120,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Smartphone,
+                            imageVector = VeloIcons.Smartphone,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(26.dp)
@@ -201,7 +197,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SettingSwitchRow(
-                            icon = Icons.Rounded.VerifiedUser,
+                            icon = VeloIcons.VerifiedUser,
                             title = stringResource(R.string.settings_verify_hash),
                             subtitle = stringResource(R.string.settings_verify_hash_desc),
                             checked = settings.verifySha256,
@@ -209,7 +205,7 @@ fun SettingsScreen(
                             tag = "toggle_sha256"
                         )
                         SettingSwitchRow(
-                            icon = Icons.Rounded.Security,
+                            icon = VeloIcons.Security,
                             title = "Exigir aceite manual no Cofre",
                             subtitle = "Pede Aceitar/Recusar na tela antes de liberar o PIN de acesso",
                             checked = settings.requireApprovalForVault,
@@ -225,7 +221,7 @@ fun SettingsScreen(
                             tag = "toggle_default_pin"
                         )
                         SettingSwitchRow(
-                            icon = Icons.Rounded.DarkMode,
+                            icon = VeloIcons.DarkMode,
                             title = stringResource(R.string.settings_dark_mode),
                             subtitle = stringResource(R.string.settings_dark_mode_desc),
                             checked = settings.darkTheme,
@@ -319,7 +315,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Router,
+                                imageVector = VeloIcons.Router,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(20.dp)
@@ -355,7 +351,7 @@ fun SettingsScreen(
                         .testTag("clear_history_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteForever,
+                        imageVector = VeloIcons.DeleteForever,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(20.dp)

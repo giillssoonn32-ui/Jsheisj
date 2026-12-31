@@ -7,58 +7,103 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Active TCP /api/ping scanner for local Wi-Fi subnets.
- * Finds VeloShare devices reliably even on Wi-Fi 6 / dual-band routers that block mDNS or UDP broadcast.
+ * Single-socket active TCP /api/ping scanner for local Wi-Fi subnets.
+ * Tuned for real Wi-Fi 6 / dual-band home routers and Android Doze/power-save wake latency.
  */
 object SubnetPeerScanner {
 
-    private val CANDIDATE_PORTS = listOf(8765, 8766, 8767)
-    private const val CONNECT_TIMEOUT_MS = 280
-    private const val HTTP_TIMEOUT_MS = 900
-    private const val MAX_CONCURRENCY = 42
+    private const val PRIMARY_PORT = 8765
+    private val SECONDARY_PORTS = listOf(8766, 8767, 8768)
+    private const val CONNECT_TIMEOUT_MS = 700
+    private const val READ_TIMEOUT_MS = 1200
+    private const val MAX_CONCURRENCY = 24
+
+    data class ScanSummary(
+        val foundCount: Int,
+        val blockedByPermission: Boolean
+    )
 
     suspend fun scanSubnet(
         localIp: String,
         localDeviceId: String,
+        onProgress: (percent: Int) -> Unit = {},
         onPeerFound: (NearbyPeer) -> Unit
-    ): Int = coroutineScope {
+    ): ScanSummary = coroutineScope {
         val parts = localIp.split(".")
-        if (parts.size != 4) return@coroutineScope 0
+        if (parts.size != 4) return@coroutineScope ScanSummary(0, false)
         val prefix = "${parts[0]}.${parts[1]}.${parts[2]}"
         val selfLastOctet = parts[3].toIntOrNull()
+        val targets = (1..254).filter { it != selfLastOctet }
+        val total = targets.size
 
         val semaphore = Semaphore(MAX_CONCURRENCY)
-        var foundCount = 0
+        val done = AtomicInteger(0)
+        val blocked = AtomicBoolean(false)
+        val foundIps = mutableSetOf<String>()
+        val foundLock = Any()
 
-        val jobs = (1..254)
-            .filter { it != selfLastOctet }
-            .map { octet ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val ip = "$prefix.$octet"
-                        for (port in CANDIDATE_PORTS) {
-                            if (isPortOpen(ip, port)) {
-                                val peer = probeVeloShare(ip, port, localDeviceId)
-                                if (peer != null) {
-                                    onPeerFound(peer)
-                                    return@withPermit true
-                                }
-                            }
-                        }
+        // Pass 1: Fast primary port (8765) sweep across the entire /24 subnet
+        val primaryResults = targets.map { octet ->
+            async(Dispatchers.IO) {
+                semaphore.withPermit {
+                    val ip = "$prefix.$octet"
+                    val peer = probeSingleSocket(ip, PRIMARY_PORT, localDeviceId, CONNECT_TIMEOUT_MS) {
+                        blocked.set(true)
+                    }
+                    val count = done.incrementAndGet()
+                    if (count % 12 == 0 || count == total) {
+                        onProgress(((count * 100) / total).coerceIn(1, 100))
+                    }
+                    if (peer != null) {
+                        synchronized(foundLock) { foundIps.add(ip) }
+                        onPeerFound(peer)
+                        true
+                    } else {
                         false
                     }
                 }
             }
+        }.awaitAll()
 
-        foundCount = jobs.awaitAll().count { it }
-        foundCount
+        var foundTotal = primaryResults.count { it }
+
+        // Pass 2: Quick secondary ports check (skipping blocked network or already-found hosts)
+        if (!blocked.get()) {
+            val remaining = targets.filter { octet ->
+                val ip = "$prefix.$octet"
+                synchronized(foundLock) { !foundIps.contains(ip) }
+            }
+            val secondaryFound = remaining.map { octet ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val ip = "$prefix.$octet"
+                        for (port in SECONDARY_PORTS) {
+                            val peer = probeSingleSocket(ip, port, localDeviceId, 450) {
+                                blocked.set(true)
+                            }
+                            if (peer != null) {
+                                onPeerFound(peer)
+                                return@withPermit true
+                            }
+                            if (blocked.get()) break
+                        }
+                        false
+                    }
+                }
+            }.awaitAll().count { it }
+            foundTotal += secondaryFound
+        }
+
+        ScanSummary(foundCount = foundTotal, blockedByPermission = blocked.get())
     }
 
     suspend fun probeKnownHost(
@@ -66,59 +111,70 @@ object SubnetPeerScanner {
         port: Int,
         localDeviceId: String,
         onPeerFound: (NearbyPeer) -> Unit
-    ): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    ): Boolean = withContext(Dispatchers.IO) {
         if (host.isBlank() || host == "127.0.0.1") return@withContext false
-        val ports = (listOf(port) + CANDIDATE_PORTS).distinct().filter { it > 0 }
+        val ports = (listOf(port, PRIMARY_PORT) + SECONDARY_PORTS).distinct().filter { it > 0 }
         for (p in ports) {
-            if (isPortOpen(host, p, 450)) {
-                val peer = probeVeloShare(host, p, localDeviceId)
-                if (peer != null) {
-                    onPeerFound(peer)
-                    return@withContext true
-                }
+            val peer = probeSingleSocket(host, p, localDeviceId, 1000) {}
+            if (peer != null) {
+                onPeerFound(peer)
+                return@withContext true
             }
         }
         false
     }
 
-    private fun isPortOpen(ip: String, port: Int, timeoutMs: Int = CONNECT_TIMEOUT_MS): Boolean {
-        return runCatching {
+    private fun probeSingleSocket(
+        ip: String,
+        port: Int,
+        localDeviceId: String,
+        timeoutMs: Int,
+        onEperm: () -> Unit
+    ): NearbyPeer? {
+        return try {
             Socket().use { socket ->
+                socket.tcpNoDelay = true
+                socket.soTimeout = READ_TIMEOUT_MS
                 socket.connect(InetSocketAddress(ip, port), timeoutMs)
-                true
-            }
-        }.getOrDefault(false)
-    }
 
-    private fun probeVeloShare(ip: String, port: Int, localDeviceId: String): NearbyPeer? {
-        return runCatching {
-            val url = URL("http://$ip:$port/api/ping")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = HTTP_TIMEOUT_MS
-                readTimeout = HTTP_TIMEOUT_MS
-                useCaches = false
-            }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return@runCatching null
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+                val request = "GET /api/ping HTTP/1.1\r\nHost: $ip:$port\r\nConnection: close\r\n\r\n"
+                val out = socket.getOutputStream()
+                out.write(request.toByteArray(StandardCharsets.ISO_8859_1))
+                out.flush()
 
-            val json = JSONObject(body)
-            if (json.optString("app") != "VeloShare") return@runCatching null
-            val remoteId = json.optString("id", "$ip:$port")
-            if (remoteId.isBlank() || remoteId == localDeviceId) return@runCatching null
+                val raw = socket.getInputStream().bufferedReader(StandardCharsets.UTF_8).use {
+                    val buf = CharArray(2048)
+                    val sb = StringBuilder()
+                    var n: Int
+                    while (it.read(buf).also { read -> n = read } != -1 && sb.length < 4096) {
+                        sb.append(buf, 0, n)
+                    }
+                    sb.toString()
+                }
 
-            NearbyPeer(
-                id = remoteId,
-                name = json.optString("name").ifBlank { "Dispositivo VeloShare" },
-                host = ip,
-                port = json.optInt("port", port).takeIf { it > 0 } ?: port,
-                platform = json.optString("platform").ifBlank { "Android" }
-            )
-        }.getOrNull()
+                if (!raw.startsWith("HTTP/1.") || !raw.contains(" 200")) return null
+                val body = raw.substringAfter("\r\n\r\n", "").trim()
+                if (!body.startsWith("{")) return null
+
+                val json = JSONObject(body)
+                if (json.optString("app") != "VeloShare") return null
+                val remoteId = json.optString("id", "$ip:$port")
+                if (remoteId.isBlank() || remoteId == localDeviceId) return null
+
+                NearbyPeer(
+                    id = remoteId,
+                    name = json.optString("name").ifBlank { "Dispositivo VeloShare" },
+                    host = ip,
+                    port = json.optInt("port", port).takeIf { it > 0 } ?: port,
+                    platform = json.optString("platform").ifBlank { "Android" }
+                )
+            }
+        } catch (t: Throwable) {
+            val msg = t.message?.lowercase() ?: ""
+            if (msg.contains("eperm") || msg.contains("permission denied")) {
+                onEperm()
+            }
+            null
+        }
     }
 }

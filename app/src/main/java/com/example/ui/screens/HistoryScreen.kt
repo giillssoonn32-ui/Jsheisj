@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.VeloIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,14 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -313,7 +310,7 @@ fun HistoryScreen(
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(VeloIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.history_open))
                     }
@@ -345,7 +342,7 @@ fun HistoryScreen(
                         .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = VeloIcons.DeleteOutline,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp)
@@ -448,7 +445,7 @@ private fun HistoryRecordCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isSent) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                        imageVector = if (isSent) VeloIcons.ArrowUpward else VeloIcons.ArrowDownward,
                         contentDescription = stringResource(R.string.cd_transfer_direction),
                         tint = accent,
                         modifier = Modifier.size(12.dp)
@@ -484,7 +481,7 @@ private fun HistoryRecordCard(
                     )
                     if (!isFailed) {
                         Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
+                            imageVector = VeloIcons.VerifiedUser,
                             contentDescription = stringResource(R.string.history_verified),
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(12.dp)

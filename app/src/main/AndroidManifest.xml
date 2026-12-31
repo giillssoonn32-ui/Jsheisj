@@ -40,10 +40,13 @@
         android:name="android.permission.BLUETOOTH_CONNECT"
         tools:targetApi="31" />
 
-    <!-- Legacy coarse location only for Wi-Fi P2P / BLE on Android 12 and below -->
+    <!-- Legacy coarse location for Wi-Fi P2P / BLE on Android 12 and below -->
     <uses-permission
         android:name="android.permission.ACCESS_COARSE_LOCATION"
         android:maxSdkVersion="32" />
+
+    <!-- Required by Android 10-17 solely for WifiManager.startScan()/getScanResults() when user opens the in-app Wi-Fi list -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />

@@ -46,7 +46,6 @@ class NearbyDiscoveryManager(private val context: Context) {
 
     private val serviceType = "_veloshare._tcp."
     private val udpPort = 8769
-    private val peerStaleMs = 18_000L
 
     private val _peers = MutableStateFlow<List<NearbyPeer>>(emptyList())
     val peers: StateFlow<List<NearbyPeer>> = _peers.asStateFlow()
@@ -75,6 +74,14 @@ class NearbyDiscoveryManager(private val context: Context) {
     private val peerLastSeen = ConcurrentHashMap<String, Long>()
     private val resolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
     private val isResolving = AtomicBoolean(false)
+
+    private var lastAdvertisedName: String = ""
+    private var lastAdvertisedPort: Int = 0
+
+    fun isActivelyScanning(): Boolean = subnetScanJob?.isActive == true
+
+    fun isAdvertisingAs(name: String, port: Int): Boolean =
+        lastAdvertisedName == name && lastAdvertisedPort == port && _isAdvertising.value
 
     fun setLocalDeviceId(id: String) {
         if (id.isNotBlank()) localDeviceId = id
@@ -150,6 +157,8 @@ class NearbyDiscoveryManager(private val context: Context) {
             }
         }
 
+        lastAdvertisedName = deviceName
+        lastAdvertisedPort = port
         registrationListener = listener
         runCatching {
             nsdManager?.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
@@ -160,6 +169,8 @@ class NearbyDiscoveryManager(private val context: Context) {
 
     fun stopAdvertising() {
         stopUdpBeacon()
+        lastAdvertisedName = ""
+        lastAdvertisedPort = 0
         val listener = registrationListener
         registrationListener = null
         if (listener != null) {
@@ -247,12 +258,15 @@ class NearbyDiscoveryManager(private val context: Context) {
         subnetScanJob?.cancel()
         subnetScanJob = scope.launch {
             while (isActive) {
-                if (!NetworkUtils.hasLocalNetworkPermission(context)) break
+                if (!NetworkUtils.hasLocalNetworkPermission(context)) {
+                    _discoveryStatus.value = "Permissão de rede local necessária"
+                    break
+                }
                 val net = NetworkUtils.detectLocalNetwork(context)
                 if (net.isWifiOrLan && net.ipAddress.isNotBlank() && net.ipAddress != "127.0.0.1") {
                     _isDiscovering.value = true
+                    val subnetPrefix = net.ipAddress.substringBeforeLast(".")
                     if (_peers.value.isEmpty()) {
-                        val subnetPrefix = net.ipAddress.substringBeforeLast(".")
                         _discoveryStatus.value = "Varrendo Wi-Fi ($subnetPrefix.x)…"
                     }
 
@@ -265,20 +279,27 @@ class NearbyDiscoveryManager(private val context: Context) {
                         }
                     }
 
-                    // Full fast TCP /api/ping sweep across the local /24 subnet
-                    SubnetPeerScanner.scanSubnet(
+                    // Single-socket TCP /api/ping sweep across the local /24 subnet
+                    val summary = SubnetPeerScanner.scanSubnet(
                         localIp = net.ipAddress,
-                        localDeviceId = localDeviceId
+                        localDeviceId = localDeviceId,
+                        onProgress = { pct ->
+                            if (_peers.value.isEmpty()) {
+                                _discoveryStatus.value = "Varrendo Wi-Fi $subnetPrefix.x ($pct%)…"
+                            }
+                        }
                     ) { peer ->
                         upsertPeer(peer)
                     }
 
                     pruneStalePeers()
-                    if (_peers.value.isEmpty()) {
-                        val subnetPrefix = net.ipAddress.substringBeforeLast(".")
-                        _discoveryStatus.value = "Nenhum outro VeloShare ativo em $subnetPrefix.x"
-                    } else {
-                        _discoveryStatus.value = "${_peers.value.size} dispositivo(s) VeloShare pronto(s)"
+                    _discoveryStatus.value = when {
+                        summary.blockedByPermission ->
+                            "Rede local bloqueada pelo Android. Libere em Ajustes → Apps → VeloShare → Permissões."
+                        _peers.value.isNotEmpty() ->
+                            "${_peers.value.size} dispositivo(s) VeloShare pronto(s)"
+                        else ->
+                            "Nenhum outro VeloShare aberto em $subnetPrefix.x"
                     }
                 } else {
                     _discoveryStatus.value = "Conecte ambos os celulares no mesmo Wi-Fi"

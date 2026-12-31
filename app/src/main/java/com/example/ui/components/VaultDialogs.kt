@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.VeloIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,14 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,17 +56,23 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 @Composable
 fun IncomingAccessRequestDialog(
     request: PendingIncomingAccessRequest,
+    authorizedFolderCount: Int,
+    onAuthorizeFolder: (android.net.Uri) -> Unit,
     onApprove: (VaultAccessMode) -> Unit,
     onReject: () -> Unit
 ) {
     var selectedMode by remember(request.requestId) { mutableStateOf(request.requestedMode) }
     val alreadyApproved = request.status == AccessRequestStatus.APPROVED_AWAITING_PIN
+    val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+        onResult = { uri -> if (uri != null) onAuthorizeFolder(uri) }
+    )
 
     AlertDialog(
         onDismissRequest = { /* Force explicit accept or reject decision */ },
         icon = {
             Icon(
-                imageVector = Icons.Rounded.Security,
+                imageVector = VeloIcons.Security,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(30.dp)
@@ -96,7 +103,7 @@ fun IncomingAccessRequestDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Smartphone,
+                            imageVector = VeloIcons.Smartphone,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -111,6 +118,79 @@ fun IncomingAccessRequestDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+
+                // Clear inline folder status & 1-tap picker so secondary phone never approves an empty vault by accident
+                if (authorizedFolderCount == 0) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Nenhuma pasta liberada ainda!",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Escolha pelo menos uma pasta (ex.: DCIM, Fotos ou Downloads) para o outro celular conseguir visualizar os arquivos.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f),
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = { folderPicker.launch(null) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("incoming_dialog_pick_folder")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.CreateNewFolder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Liberar pasta agora")
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "$authorizedFolderCount pasta(s)/arquivo(s) pronto(s) para acesso",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { folderPicker.launch(null) }) {
+                                Text("Mais")
+                            }
                         }
                     }
                 }
@@ -218,7 +298,7 @@ fun OutgoingPinVerificationDialog(
             when (request.status) {
                 AccessRequestStatus.PENDING_OWNER_APPROVAL -> {
                     Icon(
-                        imageVector = Icons.Rounded.HourglassTop,
+                        imageVector = VeloIcons.HourglassTop,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(30.dp)

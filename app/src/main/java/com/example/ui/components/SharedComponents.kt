@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.VeloIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -28,19 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.VideoFile
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -75,13 +65,13 @@ import com.example.data.TransferDirection
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 fun iconForCategory(category: FileCategory): ImageVector = when (category) {
-    FileCategory.IMAGE -> Icons.Rounded.Image
-    FileCategory.VIDEO -> Icons.Rounded.VideoFile
-    FileCategory.AUDIO -> Icons.Rounded.AudioFile
-    FileCategory.PDF -> Icons.Rounded.PictureAsPdf
-    FileCategory.ARCHIVE -> Icons.Rounded.Archive
-    FileCategory.DOC -> Icons.Rounded.Description
-    FileCategory.OTHER -> Icons.Rounded.InsertDriveFile
+    FileCategory.IMAGE -> VeloIcons.Image
+    FileCategory.VIDEO -> VeloIcons.VideoFile
+    FileCategory.AUDIO -> VeloIcons.AudioFile
+    FileCategory.PDF -> VeloIcons.PictureAsPdf
+    FileCategory.ARCHIVE -> VeloIcons.Archive
+    FileCategory.DOC -> VeloIcons.Description
+    FileCategory.OTHER -> VeloIcons.InsertDriveFile
 }
 
 @Composable
@@ -202,7 +192,7 @@ fun RadarCanvas(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (isOnline) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                    imageVector = if (isOnline) VeloIcons.Wifi else VeloIcons.WifiOff,
                     contentDescription = if (isOnline) "Radar ativo" else "Sem Wi-Fi",
                     tint = if (isOnline) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(30.dp)
@@ -351,7 +341,7 @@ fun ActiveTransferBanner(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isSending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                                imageVector = if (isSending) VeloIcons.ArrowUpward else VeloIcons.ArrowDownward,
                                 contentDescription = stringResource(R.string.cd_transfer_direction),
                                 tint = accent,
                                 modifier = Modifier.size(18.dp)
@@ -421,7 +411,7 @@ fun QuotaSummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
+                        imageVector = VeloIcons.VerifiedUser,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(18.dp)

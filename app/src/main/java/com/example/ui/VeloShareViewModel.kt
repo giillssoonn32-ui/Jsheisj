@@ -135,6 +135,12 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
     private val _apkQrBitmap = MutableStateFlow<Bitmap?>(null)
     val apkQrBitmap: StateFlow<Bitmap?> = _apkQrBitmap.asStateFlow()
 
+    private val _lightShareUrl = MutableStateFlow("")
+    val lightShareUrl: StateFlow<String> = _lightShareUrl.asStateFlow()
+
+    private val _lightQrBitmap = MutableStateFlow<Bitmap?>(null)
+    val lightQrBitmap: StateFlow<Bitmap?> = _lightQrBitmap.asStateFlow()
+
     private val _networkStatus = MutableStateFlow(NetworkStatus())
     val networkStatus: StateFlow<NetworkStatus> = _networkStatus.asStateFlow()
 
@@ -263,8 +269,12 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
                     val granted = NetworkUtils.hasLocalNetworkPermission(app)
                     _hasLocalNetworkPermission.value = granted
                     if (s.visibility == VisibilityMode.EVERYONE && granted) {
-                        discoveryManager.startAdvertising(s.deviceName, port)
-                        discoveryManager.startDiscovery()
+                        if (!discoveryManager.isAdvertisingAs(s.deviceName, port)) {
+                            discoveryManager.startAdvertising(s.deviceName, port)
+                        }
+                        if (!discoveryManager.isActivelyScanning()) {
+                            discoveryManager.startDiscovery()
+                        }
                     } else if (s.visibility != VisibilityMode.EVERYONE) {
                         discoveryManager.release()
                     }
@@ -388,7 +398,12 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
                 isFolder = true,
                 countHint = meta.itemCountHint
             )
-            _events.emit("Pasta '${meta.displayName}' adicionada ao Cofre!")
+            val msg = if (meta.itemCountHint > 0) {
+                "Pasta '${meta.displayName}' liberada (${meta.itemCountHint} arquivo(s))!"
+            } else {
+                "Pasta '${meta.displayName}' liberada (nenhum arquivo visível ainda — verifique subpastas)."
+            }
+            _events.emit(msg)
         }
     }
 
@@ -735,6 +750,7 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
             val pin = if (withPin) generatePin() else null
             val expiresAt = System.currentTimeMillis() + 30 * 60_000L
             val url = "http://$hostIp:$port/install/$token"
+            val lightUrl = "http://$hostIp:$port/receive/$token"
             val session = ApkShareSession(
                 token = token,
                 url = url,
@@ -746,9 +762,13 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
             )
             shareServer.setApkSession(session)
             _apkShareSession.value = session
-            _apkQrBitmap.value = withContext(Dispatchers.Default) {
-                QrCodeGenerator.generate(url, sizePx = 600)
+            _lightShareUrl.value = lightUrl
+            val bitmaps = withContext(Dispatchers.Default) {
+                QrCodeGenerator.generate(url, sizePx = 600) to
+                    QrCodeGenerator.generate(lightUrl, sizePx = 600)
             }
+            _apkQrBitmap.value = bitmaps.first
+            _lightQrBitmap.value = bitmaps.second
         }
     }
 
@@ -756,6 +776,41 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         shareServer.setApkSession(null)
         _apkShareSession.value = null
         _apkQrBitmap.value = null
+        _lightShareUrl.value = ""
+        _lightQrBitmap.value = null
+    }
+
+    fun copyLightWebLink(context: Context) {
+        val url = _lightShareUrl.value.takeIf { it.isNotBlank() } ?: return
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("VeloShare Link Leve", url))
+        viewModelScope.launch { _events.emit("Link leve copiado!") }
+    }
+
+    fun shareLightWebLink(context: Context) {
+        val session = _apkShareSession.value ?: return
+        val url = _lightShareUrl.value.takeIf { it.isNotBlank() } ?: return
+        val text = buildString {
+            append("Abra no navegador (sem instalar app) na mesma rede Wi-Fi para enviar arquivos ou pastas:\n")
+            append(url)
+            if (!session.pin.isNullOrBlank()) {
+                append("\nPIN: ${session.pin}")
+            }
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Enviar para VeloShare (sem instalar)")
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(intent, "Enviar link leve (WhatsApp, Bluetooth, etc.)")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            viewModelScope.launch { _events.emit("Não foi possível abrir o compartilhamento de link.") }
+        }
     }
 
     fun copyApkInstallLink(context: Context) {

@@ -21,7 +21,10 @@
     <string name="nearby_pick_files">Documentos e pastas</string>
     <string name="nearby_send_ready">Pronto para enviar</string>
     <string name="nearby_empty_title">Nenhum par VeloShare detectado</string>
-    <string name="nearby_empty_desc">Abra o VeloShare em outro Android na mesma rede Wi-Fi para descoberta direta, ou gere um QR Code para enviar para Windows, Chromebook, iPhone, iPad e Mac.</string>
+    <string name="nearby_empty_desc">Apenas celulares com o VeloShare aberto na mesma rede Wi-Fi aparecem aqui. Se o roteador isolar aparelhos, use QR Code ou Conectar por IP no Cofre.</string>
+    <string name="nearby_empty_desc_subnet">Apenas celulares com o VeloShare aberto na mesma rede (%1$s) aparecem aqui. Se o roteador isolar aparelhos, use QR Code ou Conectar por IP no Cofre.</string>
+    <string name="nearby_empty_desc_offline">Conecte os celulares na mesma rede Wi-Fi e deixe o VeloShare aberto em todos eles, ou use QR Code / Wi-Fi P2P.</string>
+    <string name="nearby_switch_wifi">Ver todas as redes Wi-Fi</string>
     <string name="nearby_use_qr_cta">Enviar por QR Code</string>
     <string name="nearby_rescan">Atualizar busca</string>
     <string name="nearby_clear_selection">Limpar</string>

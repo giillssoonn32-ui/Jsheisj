@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.VeloIcons
+
 import android.Manifest
 import android.net.Uri
 import android.os.Build
@@ -28,21 +30,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -65,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +75,7 @@ import com.example.data.VisibilityMode
 import com.example.data.WifiDirectState
 import com.example.ui.components.RadarCanvas
 import com.example.ui.components.SelectedFileRow
+import com.example.ui.components.WifiNetworksDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
@@ -116,6 +109,7 @@ fun NearbyScreen(
     onQuickQrSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showWifiNetworksDialog by rememberSaveable { mutableStateOf(false) }
     val localNetPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = onLocalNetworkPermissionResult
@@ -188,7 +182,7 @@ fun NearbyScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Bolt,
+                                imageVector = VeloIcons.Bolt,
                                 contentDescription = stringResource(R.string.cd_app_brand),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
@@ -403,7 +397,7 @@ fun NearbyScreen(
                                     }
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(VeloIcons.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 label = { Text("Wi-Fi P2P", maxLines = 1) },
                                 modifier = Modifier
@@ -429,7 +423,7 @@ fun NearbyScreen(
                                     }
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(VeloIcons.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 label = { Text("Bluetooth", maxLines = 1) },
                                 modifier = Modifier
@@ -440,7 +434,7 @@ fun NearbyScreen(
                                 selected = false,
                                 onClick = onShareAppApk,
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Android, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(VeloIcons.Android, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 label = { Text("Convite", maxLines = 1) },
                                 modifier = Modifier
@@ -449,8 +443,21 @@ fun NearbyScreen(
                             )
                         }
 
+                        OutlinedButton(
+                            onClick = { showWifiNetworksDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_wifi_networks_button")
+                        ) {
+                            Icon(VeloIcons.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.nearby_switch_wifi), maxLines = 1)
+                        }
+
                         Text(
-                            text = "• Wi-Fi P2P: cria ligação direta sem roteador entre dois Android.\n• Bluetooth: ativa o radar BLE para detectar aparelhos VeloShare próximos (arquivos saem via botão \"Bluetooth / Apps\" abaixo).\n• Convite: envia o app VeloShare por QR Code, Quick Share ou link.",
+                            text = "• Redes Wi-Fi: lista todas as redes próximas (2.4 / 5 / 6 GHz) para conferir ou trocar.\n• Wi-Fi P2P: ligação direta sem roteador entre dois Android.\n• Bluetooth: ativa o radar BLE (arquivos saem via \"Bluetooth / Apps\").\n• Convite: envia Link leve (0 MB, navegador) ou o App Cofre.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -559,7 +566,7 @@ fun NearbyScreen(
                             .testTag("pick_media_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
+                            imageVector = VeloIcons.PhotoLibrary,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -583,7 +590,7 @@ fun NearbyScreen(
                             .testTag("pick_files_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
+                            imageVector = VeloIcons.FolderOpen,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -667,7 +674,7 @@ fun NearbyScreen(
                                         .testTag("send_via_qr_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.QrCode2,
+                                        imageVector = VeloIcons.QrCode2,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -687,7 +694,7 @@ fun NearbyScreen(
                                         .testTag("send_via_bluetooth_apps_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Bluetooth,
+                                        imageVector = VeloIcons.Bluetooth,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -738,7 +745,7 @@ fun NearbyScreen(
                                     Icon(
                                         imageVector = if (peer.platform.contains("Win", true) ||
                                             peer.platform.contains("Mac", true)
-                                        ) Icons.Rounded.Laptop else Icons.Rounded.Smartphone,
+                                        ) VeloIcons.Laptop else VeloIcons.Smartphone,
                                         contentDescription = stringResource(R.string.cd_device_avatar),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp)
@@ -816,7 +823,7 @@ fun NearbyScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (isVisible) Icons.Rounded.QrCode2 else Icons.Rounded.VisibilityOff,
+                                    imageVector = if (isVisible) VeloIcons.QrCode2 else VeloIcons.VisibilityOff,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(22.dp)
@@ -827,11 +834,34 @@ fun NearbyScreen(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
+                            val subnetLabel = if (networkStatus.isConnected && networkStatus.ipAddress.contains(".")) {
+                                "${networkStatus.ipAddress.substringBeforeLast(".")}.x"
+                            } else null
                             Text(
-                                text = stringResource(R.string.nearby_empty_desc),
+                                text = when {
+                                    !isVisible -> "Ative \"Todos próximos\" para aparecer na busca dos outros aparelhos da rede."
+                                    subnetLabel != null -> stringResource(R.string.nearby_empty_desc_subnet, subnetLabel)
+                                    else -> stringResource(R.string.nearby_empty_desc_offline)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            OutlinedButton(
+                                onClick = { showWifiNetworksDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("empty_wifi_settings_cta")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Wifi,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.nearby_switch_wifi), maxLines = 1)
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -845,7 +875,7 @@ fun NearbyScreen(
                                         .testTag("empty_qr_cta")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.QrCode2,
+                                        imageVector = VeloIcons.QrCode2,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -861,7 +891,7 @@ fun NearbyScreen(
                                         .testTag("empty_vault_cta")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.FolderShared,
+                                        imageVector = VeloIcons.FolderShared,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -874,5 +904,12 @@ fun NearbyScreen(
                 }
             }
         }
+    }
+
+    if (showWifiNetworksDialog) {
+        WifiNetworksDialog(
+            onDismiss = { showWifiNetworksDialog = false },
+            onReturnedFromSettings = onRescan
+        )
     }
 }

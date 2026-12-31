@@ -310,36 +310,48 @@ class LocalShareServer(
             method == "GET" && pathPart.startsWith("/receive/") -> {
                 val token = pathPart.removePrefix("/receive/").substringBefore("/")
                 val session = activeSession
-                if (session == null || !session.isActive || session.token != token ||
-                    System.currentTimeMillis() > session.expiresAtMs
-                ) {
-                    sendHtml(output, 410, "Gone", WebPortalHtml.expiredPage())
-                    return
+                val apkInvite = activeApkSession
+                val now = System.currentTimeMillis()
+                val pinRequired = when {
+                    session != null && session.isActive && session.token == token && now <= session.expiresAtMs ->
+                        !session.pin.isNullOrBlank()
+                    apkInvite != null && apkInvite.token == token && now <= apkInvite.expiresAtMs ->
+                        !apkInvite.pin.isNullOrBlank()
+                    else -> {
+                        sendHtml(output, 410, "Gone", WebPortalHtml.expiredPage())
+                        return
+                    }
                 }
                 sendHtml(
                     output,
                     200,
                     "OK",
-                    WebPortalHtml.uploadPortalPage(deviceName, token, !session.pin.isNullOrBlank())
+                    WebPortalHtml.uploadPortalPage(deviceName, token, pinRequired)
                 )
             }
 
             method == "POST" && pathPart.startsWith("/receive/") && pathPart.endsWith("/upload") -> {
                 val token = pathPart.removePrefix("/receive/").substringBefore("/")
                 val session = activeSession
-                if (session == null || !session.isActive || session.token != token ||
-                    System.currentTimeMillis() > session.expiresAtMs
-                ) {
-                    sendText(output, 410, "Gone", "Sessão expirada.")
-                    return
+                val apkInvite = activeApkSession
+                val now = System.currentTimeMillis()
+                val expectedPin = when {
+                    session != null && session.isActive && session.token == token && now <= session.expiresAtMs ->
+                        session.pin
+                    apkInvite != null && apkInvite.token == token && now <= apkInvite.expiresAtMs ->
+                        apkInvite.pin
+                    else -> {
+                        sendText(output, 410, "Gone", "Sessão expirada.")
+                        return
+                    }
                 }
                 handleIncomingUpload(
                     input = input,
                     output = output,
                     headers = headers,
                     transferMethod = TransferMethod.WEB_PORTAL,
-                    expectedPin = session.pin,
-                    sessionToken = session.token
+                    expectedPin = expectedPin,
+                    sessionToken = token
                 )
             }
 

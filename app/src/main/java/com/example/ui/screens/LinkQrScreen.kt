@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.VeloIcons
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,16 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -201,7 +195,7 @@ fun LinkQrScreen(
                             onClick = { onModeChange(LinkPortalMode.SEND_FILES) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Upload,
+                                    imageVector = VeloIcons.Upload,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -222,7 +216,7 @@ fun LinkQrScreen(
                             onClick = { onModeChange(LinkPortalMode.RECEIVE_WEB) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Download,
+                                    imageVector = VeloIcons.Download,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -272,7 +266,7 @@ fun LinkQrScreen(
                                             .weight(1f)
                                             .height(48.dp)
                                     ) {
-                                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(VeloIcons.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("Mídia", maxLines = 1)
                                     }
@@ -283,7 +277,7 @@ fun LinkQrScreen(
                                             .weight(1f)
                                             .height(48.dp)
                                     ) {
-                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(VeloIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("Arquivos", maxLines = 1)
                                     }
@@ -383,7 +377,7 @@ fun LinkQrScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Timer,
+                                    imageVector = VeloIcons.Timer,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -430,7 +424,7 @@ fun LinkQrScreen(
                             .testTag("create_session_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.QrCode2,
+                            imageVector = VeloIcons.QrCode2,
                             contentDescription = null,
                             modifier = Modifier.size(22.dp)
                         )
@@ -525,7 +519,7 @@ private fun ActiveSessionCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.QrCode2,
+                            imageVector = VeloIcons.QrCode2,
                             contentDescription = stringResource(R.string.cd_qr_code),
                             tint = Color(0xFF0B0F17),
                             modifier = Modifier.size(120.dp)
@@ -603,7 +597,7 @@ private fun ActiveSessionCard(
                         .height(48.dp)
                         .testTag("copy_link_button")
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(VeloIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Copiar")
                 }
@@ -633,7 +627,7 @@ private fun ActiveSessionCard(
                     .height(48.dp)
                     .testTag("stop_session_button")
             ) {
-                Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(VeloIcons.StopCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.link_stop_session))
             }

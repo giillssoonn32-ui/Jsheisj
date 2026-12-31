@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.ui.theme.VeloIcons
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -18,15 +20,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderShared
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.WifiTethering
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -134,29 +127,29 @@ private val primaryNavItems = listOf(
     NavItem(
         tab = AppTab.NEARBY,
         labelRes = R.string.nav_nearby,
-        selectedIcon = Icons.Rounded.WifiTethering,
-        unselectedIcon = Icons.Outlined.WifiTethering,
+        selectedIcon = VeloIcons.WifiTethering,
+        unselectedIcon = VeloIcons.WifiTethering,
         testTag = "nav_nearby"
     ),
     NavItem(
         tab = AppTab.VAULT,
         labelRes = R.string.nav_vault,
-        selectedIcon = Icons.Rounded.FolderShared,
-        unselectedIcon = Icons.Outlined.FolderShared,
+        selectedIcon = VeloIcons.FolderShared,
+        unselectedIcon = VeloIcons.FolderSharedOutlined,
         testTag = "nav_vault"
     ),
     NavItem(
         tab = AppTab.LINK_QR,
         labelRes = R.string.nav_link,
-        selectedIcon = Icons.Rounded.QrCode2,
-        unselectedIcon = Icons.Outlined.QrCode2,
+        selectedIcon = VeloIcons.QrCode2,
+        unselectedIcon = VeloIcons.QrCode2,
         testTag = "nav_link"
     ),
     NavItem(
         tab = AppTab.HISTORY,
         labelRes = R.string.nav_history,
-        selectedIcon = Icons.Rounded.History,
-        unselectedIcon = Icons.Outlined.History,
+        selectedIcon = VeloIcons.History,
+        unselectedIcon = VeloIcons.History,
         testTag = "nav_history"
     )
 )
@@ -176,6 +169,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     val wifiDirectState by viewModel.wifiDirectState.collectAsStateWithLifecycle()
     val apkShareSession by viewModel.apkShareSession.collectAsStateWithLifecycle()
     val apkQrBitmap by viewModel.apkQrBitmap.collectAsStateWithLifecycle()
+    val lightShareUrl by viewModel.lightShareUrl.collectAsStateWithLifecycle()
+    val lightQrBitmap by viewModel.lightQrBitmap.collectAsStateWithLifecycle()
     val selectedFiles by viewModel.selectedFiles.collectAsStateWithLifecycle()
     val activeTransfer by viewModel.activeTransfer.collectAsStateWithLifecycle()
     val linkMode by viewModel.linkMode.collectAsStateWithLifecycle()
@@ -448,6 +443,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     activeIncomingDialogReq?.let { req ->
         IncomingAccessRequestDialog(
             request = req,
+            authorizedFolderCount = vaultRoots.size,
+            onAuthorizeFolder = viewModel::authorizeVaultFolder,
             onApprove = { chosenMode ->
                 viewModel.approveIncomingRequest(req.requestId, chosenMode)
             },
@@ -467,13 +464,17 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
         )
     }
 
-    // Global Direct APK Installer QR Code Dialog (No USB)
+    // Global Direct APK / Light Web Link QR Code Dialog
     apkShareSession?.let { session ->
         AppInviteQrDialog(
             session = session,
             qrBitmap = apkQrBitmap,
+            lightUrl = lightShareUrl,
+            lightQrBitmap = lightQrBitmap,
             onCopyLink = { viewModel.copyApkInstallLink(context) },
             onShareLink = { viewModel.shareApkInstallLink(context) },
+            onCopyLightLink = { viewModel.copyLightWebLink(context) },
+            onShareLightLink = { viewModel.shareLightWebLink(context) },
             onShareApkFile = { viewModel.shareApkFileDirectly(context) },
             onDismiss = viewModel::stopApkShareSession
         )

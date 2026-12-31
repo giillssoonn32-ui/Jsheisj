@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.VeloIcons
+
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,20 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -156,7 +146,7 @@ fun VaultScreen(
                         modifier = Modifier.testTag("invite_app_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PersonAdd,
+                            imageVector = VeloIcons.PersonAdd,
                             contentDescription = "Convidar outro celular",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -185,7 +175,7 @@ fun VaultScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Security,
+                                imageVector = VeloIcons.Security,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(22.dp)
@@ -277,7 +267,7 @@ fun VaultScreen(
                                     .height(48.dp)
                                     .testTag("warning_authorize_folder_button")
                             ) {
-                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(VeloIcons.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Liberar pasta agora")
                             }
@@ -300,7 +290,7 @@ fun VaultScreen(
                             .height(50.dp)
                             .testTag("connect_by_ip_button")
                     ) {
-                        Icon(Icons.Rounded.Router, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(VeloIcons.Router, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Conectar por IP", maxLines = 1)
                     }
@@ -312,7 +302,7 @@ fun VaultScreen(
                             .height(50.dp)
                             .testTag("share_invite_button")
                     ) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(VeloIcons.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Enviar convite", maxLines = 1)
                     }
@@ -389,7 +379,7 @@ fun VaultScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Smartphone,
+                                imageVector = VeloIcons.Smartphone,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -460,7 +450,7 @@ fun VaultScreen(
                             .height(48.dp)
                             .testTag("authorize_folder_button")
                     ) {
-                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(VeloIcons.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Liberar pasta", maxLines = 1)
                     }
@@ -493,7 +483,7 @@ fun VaultScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.FolderShared,
+                                imageVector = VeloIcons.FolderShared,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(28.dp)
@@ -526,7 +516,7 @@ fun VaultScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (root.isFolder) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
+                                    imageVector = if (root.isFolder) VeloIcons.Folder else VeloIcons.InsertDriveFile,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)
@@ -552,7 +542,7 @@ fun VaultScreen(
                                 modifier = Modifier.testTag("remove_vault_root_${root.id}")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = VeloIcons.DeleteOutline,
                                     contentDescription = "Remover do cofre",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -605,7 +595,7 @@ private fun TrustedPeerCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
+                        imageVector = VeloIcons.VerifiedUser,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(22.dp)
@@ -645,7 +635,7 @@ private fun TrustedPeerCard(
                             .height(48.dp)
                             .testTag("open_remote_vault_${peer.peerId}")
                     ) {
-                        Icon(Icons.Rounded.FolderShared, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(VeloIcons.FolderShared, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(primaryLabel)
                     }
@@ -660,7 +650,7 @@ private fun TrustedPeerCard(
                         .height(48.dp)
                         .testTag("revoke_peer_${peer.peerId}")
                 ) {
-                    Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(VeloIcons.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Revogar")
                 }
@@ -729,19 +719,52 @@ private fun RemoteVaultBrowserView(
                     }
                 }
             } else if (!state.errorMessage.isNullOrBlank()) {
+                val isEmptyHint = state.errorMessage.contains("Nenhuma pasta") ||
+                    state.errorMessage.contains("está vazia") ||
+                    state.errorMessage.contains("perdeu permissão")
                 item {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                        color = if (isEmptyHint) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isEmptyHint) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(state.errorMessage, style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = onRefresh) {
-                                Text("Tentar novamente")
+                            Text(
+                                text = if (isEmptyHint) "Falta liberar uma pasta em ${state.peerName}" else "Não foi possível carregar",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isEmptyHint) MaterialTheme.colorScheme.onTertiaryContainer
+                                else MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = state.errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isEmptyHint) MaterialTheme.colorScheme.onTertiaryContainer
+                                else MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            if (isEmptyHint && state.errorMessage.contains("Nenhuma pasta")) {
+                                Text(
+                                    text = "1. No ${state.peerName}, abra a aba Cofre.\n2. Toque em \"Liberar pasta\" (ex.: DCIM, Fotos ou Downloads).\n3. Volte aqui e toque em \"Atualizar agora\".",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(if (isEmptyHint) "Atualizar agora" else "Tentar novamente")
                             }
                         }
                     }
@@ -827,7 +850,7 @@ private fun RemoteVaultBrowserView(
                                 else -> {
                                     IconButton(onClick = { onPullFile(item) }) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Download,
+                                            imageVector = VeloIcons.Download,
                                             contentDescription = "Salvar no meu celular",
                                             tint = MaterialTheme.colorScheme.primary
                                         )

@@ -210,15 +210,20 @@ object WebPortalHtml {
                     <div style="font-size:15px;font-weight:600;color:#4f9cf9;">Toque para selecionar arquivos</div>
                     <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Suporta múltiplos arquivos em qualidade original</div>
                   </label>
+                  <label class="btn" for="folderPicker" style="display:block;text-align:center;margin-top:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;cursor:pointer;">
+                    Ou selecionar pasta inteira
+                  </label>
                   <input id="picker" type="file" multiple style="display:none;" />
+                  <input id="folderPicker" type="file" webkitdirectory multiple style="display:none;" />
                   <div id="list"></div>
                   <button id="sendBtn" class="btn btn-full" disabled onclick="uploadAll()">Enviar agora</button>
                   <div id="status" class="ok"></div>
                 </div>
-                <p class="note">Conexão local Wi-Fi direta • Limite de 10 GB por arquivo.</p>
+                <p class="note">Conexão local Wi-Fi direta • Sem instalar aplicativo • Limite de 10 GB/arquivo.</p>
               </div>
               <script>
                 const picker = document.getElementById('picker');
+                const folderPicker = document.getElementById('folderPicker');
                 const list = document.getElementById('list');
                 const sendBtn = document.getElementById('sendBtn');
                 const statusEl = document.getElementById('status');
@@ -226,6 +231,11 @@ object WebPortalHtml {
 
                 picker.addEventListener('change', () => {
                   selected = Array.from(picker.files || []);
+                  render();
+                });
+
+                folderPicker.addEventListener('change', () => {
+                  selected = Array.from(folderPicker.files || []);
                   render();
                 });
 
@@ -243,9 +253,21 @@ object WebPortalHtml {
                     row.className = 'file';
                     row.style.flexDirection = 'column';
                     row.style.alignItems = 'stretch';
-                    row.innerHTML = '<div class="file-name">' + f.name + '</div>'
-                      + '<div class="file-sub">' + fmt(f.size) + '</div>'
-                      + '<div class="progress-track"><div class="progress-bar" id="pb_' + i + '"></div></div>';
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'file-name';
+                    nameEl.textContent = f.webkitRelativePath || f.name;
+                    const subEl = document.createElement('div');
+                    subEl.className = 'file-sub';
+                    subEl.textContent = fmt(f.size);
+                    const track = document.createElement('div');
+                    track.className = 'progress-track';
+                    const bar = document.createElement('div');
+                    bar.className = 'progress-bar';
+                    bar.id = 'pb_' + i;
+                    track.appendChild(bar);
+                    row.appendChild(nameEl);
+                    row.appendChild(subEl);
+                    row.appendChild(track);
                     list.appendChild(row);
                   });
                   sendBtn.disabled = selected.length === 0;

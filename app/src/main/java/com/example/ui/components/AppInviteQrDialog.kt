@@ -14,18 +14,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,41 +50,96 @@ import androidx.compose.ui.unit.sp
 import com.example.core.FormatUtils
 import com.example.data.ApkShareSession
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.VeloIcons
 
 @Composable
 fun AppInviteQrDialog(
     session: ApkShareSession,
     qrBitmap: Bitmap?,
+    lightUrl: String,
+    lightQrBitmap: Bitmap?,
     onCopyLink: () -> Unit,
     onShareLink: () -> Unit,
+    onCopyLightLink: () -> Unit,
+    onShareLightLink: () -> Unit,
     onShareApkFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 0 = Link leve (sem instalar, 0 MB), 1 = App Cofre (APK mais leve)
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val isLightMode = selectedTab == 0
+    val activeUrl = if (isLightMode) lightUrl else session.url
+    val activeQr = if (isLightMode) lightQrBitmap else qrBitmap
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Rounded.Android,
+                imageVector = if (isLightMode) VeloIcons.Link else VeloIcons.Android,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = if (isLightMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(30.dp)
             )
         },
         title = {
             Text(
-                text = "Enviar VeloShare (APK)",
+                text = if (isLightMode) "Link leve (Sem instalar)" else "VeloShare (APK)",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = isLightMode,
+                        onClick = { selectedTab = 0 },
+                        label = { Text("Link leve (0 MB)", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("invite_mode_light_tab")
+                    )
+                    FilterChip(
+                        selected = !isLightMode,
+                        onClick = { selectedTab = 1 },
+                        label = { Text("App Cofre", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(VeloIcons.Android, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.secondary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("invite_mode_apk_tab")
+                    )
+                }
+
                 Text(
-                    text = "Aponte a câmera do celular secundário para baixar o VeloShare sem USB e sem internet.",
+                    text = if (isLightMode) {
+                        "O celular secundário abre no navegador sem baixar nada e já envia arquivos ou pastas inteiras direto pelo Wi-Fi."
+                    } else {
+                        "Para o celular primário varrer pastas do secundário com aceite e PIN, o Android exige o app instalado."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -89,21 +148,21 @@ fun AppInviteQrDialog(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color.White,
-                    modifier = Modifier.size(188.dp)
+                    modifier = Modifier.size(180.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
-                        if (qrBitmap != null) {
+                        if (activeQr != null) {
                             Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "QR Code para baixar VeloShare.apk",
+                                bitmap = activeQr.asImageBitmap(),
+                                contentDescription = if (isLightMode) "QR Code do link leve" else "QR Code para baixar VeloShare.apk",
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.QrCode2,
+                                imageVector = VeloIcons.QrCode2,
                                 contentDescription = null,
                                 tint = Color(0xFF0B0F17),
-                                modifier = Modifier.size(92.dp)
+                                modifier = Modifier.size(88.dp)
                             )
                         }
                     }
@@ -143,7 +202,7 @@ fun AppInviteQrDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = session.url,
+                        text = activeUrl,
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Center,
@@ -153,66 +212,96 @@ fun AppInviteQrDialog(
                     )
                 }
 
-                Text(
-                    text = "${FormatUtils.formatBytes(session.apkSizeBytes)} • SHA-256 ${session.sha256Prefix} • ${session.downloadCount} download(s)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    textAlign = TextAlign.Center
-                )
-
-                Button(
-                    onClick = onShareApkFile,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("share_apk_file_button")
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Enviar APK (Quick Share / Apps)")
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = onShareLink,
+                if (isLightMode) {
+                    Text(
+                        text = "0 MB de download • Funciona em qualquer navegador",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = onShareLightLink,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("share_apk_link_button")
+                            .testTag("share_light_link_button")
                     ) {
-                        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Enviar link", maxLines = 1)
+                        Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Enviar link leve (WhatsApp / Bluetooth)")
                     }
                     OutlinedButton(
-                        onClick = onCopyLink,
+                        onClick = onCopyLightLink,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("copy_apk_link_button")
+                            .testTag("copy_light_link_button")
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copiar", maxLines = 1)
+                        Icon(VeloIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copiar link leve")
                     }
+                } else {
+                    Text(
+                        text = "${FormatUtils.formatBytes(session.apkSizeBytes)} • SHA-256 ${session.sha256Prefix} • ${session.downloadCount} download(s)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = onShareApkFile,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("share_apk_file_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Enviar APK (Quick Share / Apps)")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onShareLink,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("share_apk_link_button")
+                        ) {
+                            Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Enviar link", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onCopyLink,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("copy_apk_link_button")
+                        ) {
+                            Icon(VeloIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copiar", maxLines = 1)
+                        }
+                    }
+                    Text(
+                        text = "Dica: o Bluetooth comum bloqueia .apk. Use o QR Code, Quick Share ou a aba 'Link leve'.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
-
-                Text(
-                    text = "Dica: o Bluetooth comum do Android bloqueia arquivos .apk. Use o QR Code, Quick Share ou 'Enviar link'.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         },
         confirmButton = {},
