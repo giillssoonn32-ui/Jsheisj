@@ -107,8 +107,14 @@ fun NearbyScreen(
     onVisibilityChange: (VisibilityMode) -> Unit,
     onRescan: () -> Unit,
     onQuickQrSend: () -> Unit,
+    vaultFolderCount: Int = 0,
+    onQuickAuthorizeFolder: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val quickFolderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+        onResult = { uri -> if (uri != null) onQuickAuthorizeFolder(uri) }
+    )
     var showWifiNetworksDialog by rememberSaveable { mutableStateOf(false) }
     val localNetPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -245,6 +251,54 @@ fun NearbyScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp)
                             )
+                        }
+                    }
+                }
+            }
+
+            if (vaultFolderCount == 0) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.FolderShared,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Liberar acesso rápido",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Escolha uma pasta para o celular principal acessar com PIN.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { quickFolderPicker.launch(null) },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("nearby_quick_authorize_folder")
+                            ) {
+                                Text("Liberar", maxLines = 1)
+                            }
                         }
                     }
                 }

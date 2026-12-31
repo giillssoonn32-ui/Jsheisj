@@ -171,6 +171,7 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     val apkQrBitmap by viewModel.apkQrBitmap.collectAsStateWithLifecycle()
     val lightShareUrl by viewModel.lightShareUrl.collectAsStateWithLifecycle()
     val lightQrBitmap by viewModel.lightQrBitmap.collectAsStateWithLifecycle()
+    val isInviteDialogVisible by viewModel.isInviteDialogVisible.collectAsStateWithLifecycle()
     val selectedFiles by viewModel.selectedFiles.collectAsStateWithLifecycle()
     val activeTransfer by viewModel.activeTransfer.collectAsStateWithLifecycle()
     val linkMode by viewModel.linkMode.collectAsStateWithLifecycle()
@@ -353,7 +354,9 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                                 } else {
                                     viewModel.selectTab(AppTab.LINK_QR)
                                 }
-                            }
+                            },
+                            vaultFolderCount = vaultRoots.size,
+                            onQuickAuthorizeFolder = viewModel::authorizeVaultFolder
                         )
 
                         AppTab.VAULT -> VaultScreen(
@@ -465,9 +468,10 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     }
 
     // Global Direct APK / Light Web Link QR Code Dialog
-    apkShareSession?.let { session ->
+    val activeInviteSession = apkShareSession
+    if (isInviteDialogVisible && activeInviteSession != null) {
         AppInviteQrDialog(
-            session = session,
+            session = activeInviteSession,
             qrBitmap = apkQrBitmap,
             lightUrl = lightShareUrl,
             lightQrBitmap = lightQrBitmap,
@@ -476,7 +480,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
             onCopyLightLink = { viewModel.copyLightWebLink(context) },
             onShareLightLink = { viewModel.shareLightWebLink(context) },
             onShareApkFile = { viewModel.shareApkFileDirectly(context) },
-            onDismiss = viewModel::stopApkShareSession
+            onCloseKeepAlive = viewModel::hideInviteDialog,
+            onRevokeSession = viewModel::stopApkShareSession
         )
     }
 }

@@ -206,6 +206,23 @@ class LocalShareServer(
         val remoteHost = socket.inetAddress?.hostAddress ?: "unknown"
 
         when {
+            method == "GET" && (pathPart == "/" || pathPart == "/index.html") -> {
+                val now = System.currentTimeMillis()
+                val apk = activeApkSession?.takeIf { now <= it.expiresAtMs }
+                val rec = activeSession?.takeIf { it.isActive && now <= it.expiresAtMs }
+                sendHtml(
+                    output,
+                    200,
+                    "OK",
+                    WebPortalHtml.homePage(
+                        deviceName = deviceName,
+                        apkToken = apk?.token,
+                        apkSizeBytes = apk?.apkSizeBytes ?: 0L,
+                        receiveToken = rec?.token ?: apk?.token
+                    )
+                )
+            }
+
             method == "GET" && pathPart == "/api/ping" -> {
                 val json = JSONObject().apply {
                     put("app", "VeloShare")

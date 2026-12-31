@@ -141,6 +141,9 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
     private val _lightQrBitmap = MutableStateFlow<Bitmap?>(null)
     val lightQrBitmap: StateFlow<Bitmap?> = _lightQrBitmap.asStateFlow()
 
+    private val _isInviteDialogVisible = MutableStateFlow(false)
+    val isInviteDialogVisible: StateFlow<Boolean> = _isInviteDialogVisible.asStateFlow()
+
     private val _networkStatus = MutableStateFlow(NetworkStatus())
     val networkStatus: StateFlow<NetworkStatus> = _networkStatus.asStateFlow()
 
@@ -776,10 +779,17 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
             }
             _apkQrBitmap.value = bitmaps.first
             _lightQrBitmap.value = bitmaps.second
+            _isInviteDialogVisible.value = true
         }
     }
 
+    fun hideInviteDialog() {
+        // Keep the HTTP token alive in the background so shared links keep working for 30 minutes
+        _isInviteDialogVisible.value = false
+    }
+
     fun stopApkShareSession() {
+        _isInviteDialogVisible.value = false
         shareServer.setApkSession(null)
         _apkShareSession.value = null
         _apkQrBitmap.value = null

@@ -383,6 +383,49 @@ object WebPortalHtml {
         """.trimIndent()
     }
 
+    fun homePage(
+        deviceName: String,
+        apkToken: String?,
+        apkSizeBytes: Long,
+        receiveToken: String?
+    ): String {
+        val apkBtn = if (!apkToken.isNullOrBlank()) {
+            """<a class="btn btn-full" style="margin-bottom:10px;" href="/install/$apkToken">Baixar e instalar VeloShare (${FormatUtils.formatBytes(apkSizeBytes)})</a>"""
+        } else ""
+        val receiveBtn = if (!receiveToken.isNullOrBlank()) {
+            """<a class="btn btn-full" style="background:#1e293b;color:#f1f5f9;border:1px solid #334155;" href="/receive/$receiveToken">Enviar arquivos sem instalar app</a>"""
+        } else ""
+        val bodyText = if (apkBtn.isBlank() && receiveBtn.isBlank()) {
+            """<p style="font-size:13px;color:#94a3b8;">Servidor VeloShare ativo. Abra o app no celular principal e toque em <strong>Convite</strong> ou <strong>Link e QR</strong> para gerar uma sessão.</p>"""
+        } else {
+            """<p style="font-size:13px;color:#94a3b8;margin-bottom:16px;">Escolha como conectar com ${escapeHtml(deviceName)} pela mesma rede Wi-Fi:</p>$apkBtn$receiveBtn"""
+        }
+        return """
+            <!doctype html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <title>VeloShare • ${escapeHtml(deviceName)}</title>
+              <style>${commonCss()}</style>
+            </head>
+            <body>
+              <div class="shell">
+                <div class="brand">
+                  <div class="badge">V</div>
+                  <div><h1>VeloShare</h1><p>${escapeHtml(deviceName)} • Rede local Wi-Fi</p></div>
+                </div>
+                <div class="card">
+                  <h2 style="font-size:18px;margin-bottom:8px;">Conectado ao VeloShare</h2>
+                  $bodyText
+                </div>
+                <p class="note">Conexão direta sem internet • Transferência em qualidade original.</p>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+
     fun expiredPage(): String = """
         <!doctype html>
         <html lang="pt-BR">

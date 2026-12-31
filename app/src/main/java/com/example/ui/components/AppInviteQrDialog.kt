@@ -63,27 +63,32 @@ fun AppInviteQrDialog(
     onCopyLightLink: () -> Unit,
     onShareLightLink: () -> Unit,
     onShareApkFile: () -> Unit,
-    onDismiss: () -> Unit
+    onCloseKeepAlive: () -> Unit,
+    onRevokeSession: () -> Unit
 ) {
-    // 0 = Link leve (sem instalar, 0 MB), 1 = App Cofre (APK mais leve)
+    // 0 = App Cofre (APK direto — mais confiável, funciona via Quick Share/WhatsApp mesmo sem Wi-Fi!)
+    // 1 = Link navegador (0 MB, para enviar arquivos sem instalar app)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val isLightMode = selectedTab == 0
-    val activeUrl = if (isLightMode) lightUrl else session.url
-    val activeQr = if (isLightMode) lightQrBitmap else qrBitmap
+    val isApkMode = selectedTab == 0
+    val activeUrl = if (isApkMode) session.url else lightUrl
+    val activeQr = if (isApkMode) qrBitmap else lightQrBitmap
+    val hasValidLanIp = activeUrl.startsWith("http://") &&
+        !activeUrl.contains("127.0.0.1") &&
+        !activeUrl.contains("://:")
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onCloseKeepAlive,
         icon = {
             Icon(
-                imageVector = if (isLightMode) VeloIcons.Link else VeloIcons.Android,
+                imageVector = if (isApkMode) VeloIcons.Android else VeloIcons.Link,
                 contentDescription = null,
-                tint = if (isLightMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                tint = if (isApkMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(30.dp)
             )
         },
         title = {
             Text(
-                text = if (isLightMode) "Link leve (Sem instalar)" else "VeloShare (APK)",
+                text = if (isApkMode) "Enviar app (1 toque para instalar)" else "Link no navegador (0 MB)",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
@@ -101,25 +106,9 @@ fun AppInviteQrDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = isLightMode,
+                        selected = isApkMode,
                         onClick = { selectedTab = 0 },
-                        label = { Text("Link leve (0 MB)", maxLines = 1) },
-                        leadingIcon = {
-                            Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("invite_mode_light_tab")
-                    )
-                    FilterChip(
-                        selected = !isLightMode,
-                        onClick = { selectedTab = 1 },
-                        label = { Text("App Cofre", maxLines = 1) },
+                        label = { Text("Enviar APK", maxLines = 1) },
                         leadingIcon = {
                             Icon(VeloIcons.Android, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -132,22 +121,56 @@ fun AppInviteQrDialog(
                             .height(48.dp)
                             .testTag("invite_mode_apk_tab")
                     )
+                    FilterChip(
+                        selected = !isApkMode,
+                        onClick = { selectedTab = 1 },
+                        label = { Text("Link web (0 MB)", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("invite_mode_light_tab")
+                    )
                 }
 
-                Text(
-                    text = if (isLightMode) {
-                        "Este link abre no navegador (sem instalar app) para enviar arquivos ou pastas. Para instalar o app, toque na aba \"App Cofre\"."
-                    } else {
-                        "Aponte a câmera ou compartilhe o arquivo para instalar o VeloShare e liberar pastas do Cofre com aceite e PIN."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
-                val hasValidLanIp = activeUrl.startsWith("http://") &&
-                    !activeUrl.contains("127.0.0.1") &&
-                    !activeUrl.contains("://:")
+                if (isApkMode) {
+                    // Most reliable path: direct APK file via Quick Share / WhatsApp / Telegram (no IP/browser failures!)
+                    Button(
+                        onClick = onShareApkFile,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("share_apk_file_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Enviar VeloShare.apk (Quick Share / Apps)")
+                    }
+                    Text(
+                        text = "Mais fácil e sem erro de link: envia o arquivo (${FormatUtils.formatBytes(session.apkSizeBytes)}) direto — mesmo sem Wi-Fi. No outro celular, toque no arquivo para instalar em 1 toque.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    Text(
+                        text = "Abre direto no navegador (sem instalar app) para enviar arquivos e pastas inteiras pelo mesmo Wi-Fi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 if (!hasValidLanIp) {
                     Surface(
@@ -157,7 +180,11 @@ fun AppInviteQrDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Sem Wi-Fi detectado! Conecte os dois celulares na mesma rede Wi-Fi (ou ative o Roteador Wi-Fi de um deles) e gere o convite novamente — dados móveis (4G/5G) não funcionam para este link.",
+                            text = if (isApkMode) {
+                                "Sem Wi-Fi local agora — use o botão azul acima (Quick Share / WhatsApp). O QR Code e o link só funcionam quando ambos estiverem no mesmo Wi-Fi."
+                            } else {
+                                "Sem Wi-Fi detectado! Conecte os dois celulares na mesma rede Wi-Fi (ou ative o Roteador Wi-Fi de um deles) — dados móveis (4G/5G) não funcionam para este link."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             textAlign = TextAlign.Center,
@@ -171,142 +198,96 @@ fun AppInviteQrDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Importante: o outro celular precisa estar no mesmo Wi-Fi deste aparelho (não funciona no 4G/5G).",
+                            text = "Wi-Fi local pronto • O outro celular precisa estar no mesmo Wi-Fi para abrir o link/QR.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
-                }
 
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    modifier = Modifier.size(180.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
-                        if (activeQr != null) {
-                            Image(
-                                bitmap = activeQr.asImageBitmap(),
-                                contentDescription = if (isLightMode) "QR Code do link leve" else "QR Code para baixar VeloShare.apk",
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                imageVector = VeloIcons.QrCode2,
-                                contentDescription = null,
-                                tint = Color(0xFF0B0F17),
-                                modifier = Modifier.size(88.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (!session.pin.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.White,
+                        modifier = Modifier.size(172.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "PIN: ${session.pin}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
+                            if (activeQr != null) {
+                                Image(
+                                    bitmap = activeQr.asImageBitmap(),
+                                    contentDescription = if (isApkMode) "QR Code para baixar VeloShare.apk" else "QR Code do link leve",
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = VeloIcons.QrCode2,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0B0F17),
+                                    modifier = Modifier.size(84.dp)
+                                )
+                            }
                         }
                     }
+
+                    if (!session.pin.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "PIN: ${session.pin}",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = activeUrl,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = activeUrl,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-
-                if (isLightMode) {
-                    Text(
-                        text = "0 MB de download • Funciona em qualquer navegador",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                    Button(
-                        onClick = onShareLightLink,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("share_light_link_button")
-                    ) {
-                        Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Enviar link leve (WhatsApp / Bluetooth)")
-                    }
-                    OutlinedButton(
-                        onClick = onCopyLightLink,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("copy_light_link_button")
-                    ) {
-                        Icon(VeloIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Copiar link leve")
-                    }
-                } else {
+                if (isApkMode) {
                     Text(
                         text = "${FormatUtils.formatBytes(session.apkSizeBytes)} • SHA-256 ${session.sha256Prefix} • ${session.downloadCount} download(s)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.Center
                     )
-                    Button(
-                        onClick = onShareApkFile,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("share_apk_file_button")
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Enviar APK (Quick Share / Apps)")
-                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilledTonalButton(
                             onClick = onShareLink,
+                            enabled = hasValidLanIp,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -315,10 +296,11 @@ fun AppInviteQrDialog(
                         ) {
                             Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Enviar link", maxLines = 1)
+                            Text("Link Wi-Fi", maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onCopyLink,
+                            enabled = hasValidLanIp,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -331,18 +313,49 @@ fun AppInviteQrDialog(
                         }
                     }
                     Text(
-                        text = "Dica: o Bluetooth comum bloqueia .apk. Use o QR Code, Quick Share ou a aba 'Link leve'.",
+                        text = "O link continua ativo por 30 min mesmo se você fechar esta janela. Bluetooth comum bloqueia .apk — prefira Quick Share ou WhatsApp.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                } else {
+                    Button(
+                        onClick = onShareLightLink,
+                        enabled = hasValidLanIp,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("share_light_link_button")
+                    ) {
+                        Icon(VeloIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Enviar link web (WhatsApp / Bluetooth)")
+                    }
+                    OutlinedButton(
+                        onClick = onCopyLightLink,
+                        enabled = hasValidLanIp,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("copy_light_link_button")
+                    ) {
+                        Icon(VeloIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copiar link web")
+                    }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            TextButton(onClick = onCloseKeepAlive) {
+                Text("Fechar (manter ativo)")
+            }
+        },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Encerrar")
+            TextButton(onClick = onRevokeSession) {
+                Text("Encerrar link", color = MaterialTheme.colorScheme.error)
             }
         }
     )
