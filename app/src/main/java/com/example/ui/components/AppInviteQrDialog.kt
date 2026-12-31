@@ -18,12 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +52,7 @@ fun AppInviteQrDialog(
     session: ApkShareSession,
     qrBitmap: Bitmap?,
     onCopyLink: () -> Unit,
+    onShareLink: () -> Unit,
     onShareApkFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -86,7 +89,7 @@ fun AppInviteQrDialog(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color.White,
-                    modifier = Modifier.size(200.dp)
+                    modifier = Modifier.size(188.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
                         if (qrBitmap != null) {
@@ -100,7 +103,7 @@ fun AppInviteQrDialog(
                                 imageVector = Icons.Rounded.QrCode2,
                                 contentDescription = null,
                                 tint = Color(0xFF0B0F17),
-                                modifier = Modifier.size(100.dp)
+                                modifier = Modifier.size(92.dp)
                             )
                         }
                     }
@@ -171,21 +174,45 @@ fun AppInviteQrDialog(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Enviar APK via Quick Share / Apps")
+                    Text("Enviar APK (Quick Share / Apps)")
                 }
 
-                OutlinedButton(
-                    onClick = onCopyLink,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("copy_apk_link_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Copiar link de instalação")
+                    FilledTonalButton(
+                        onClick = onShareLink,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("share_apk_link_button")
+                    ) {
+                        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Enviar link", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onCopyLink,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("copy_apk_link_button")
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copiar", maxLines = 1)
+                    }
                 }
+
+                Text(
+                    text = "Dica: o Bluetooth comum do Android bloqueia arquivos .apk. Use o QR Code, Quick Share ou 'Enviar link'.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
         },
         confirmButton = {},

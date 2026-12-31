@@ -167,6 +167,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val networkStatus by viewModel.networkStatus.collectAsStateWithLifecycle()
+    val hasLocalNetworkPermission by viewModel.hasLocalNetworkPermission.collectAsStateWithLifecycle()
+    val discoveryStatus by viewModel.discoveryStatus.collectAsStateWithLifecycle()
     val peers by viewModel.nearbyPeers.collectAsStateWithLifecycle()
     val bleSignals by viewModel.bleSignals.collectAsStateWithLifecycle()
     val bleStatus by viewModel.bleStatus.collectAsStateWithLifecycle()
@@ -315,12 +317,15 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                         AppTab.NEARBY -> NearbyScreen(
                             settings = settings,
                             networkStatus = networkStatus,
+                            hasLocalNetworkPermission = hasLocalNetworkPermission,
+                            discoveryStatus = discoveryStatus,
                             peers = peers,
                             bleSignals = bleSignals,
                             bleStatus = bleStatus,
                             bleActive = bleActive,
                             wifiDirectState = wifiDirectState,
                             selectedFiles = selectedFiles,
+                            onLocalNetworkPermissionResult = viewModel::onLocalNetworkPermissionResult,
                             onAddFiles = { viewModel.addSelectedUris(it) },
                             onRemoveFile = viewModel::removeSelectedFile,
                             onClearFiles = viewModel::clearSelectedFiles,
@@ -467,6 +472,7 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
             session = session,
             qrBitmap = apkQrBitmap,
             onCopyLink = { viewModel.copyApkInstallLink(context) },
+            onShareLink = { viewModel.shareApkInstallLink(context) },
             onShareApkFile = { viewModel.shareApkFileDirectly(context) },
             onDismiss = viewModel::stopApkShareSession
         )

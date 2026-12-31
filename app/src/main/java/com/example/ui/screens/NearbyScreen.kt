@@ -56,6 +56,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.FormatUtils
+import com.example.core.NetworkUtils
 import com.example.data.BleNearbySignal
 import com.example.data.DeviceSettings
 import com.example.data.NearbyPeer
@@ -83,12 +89,15 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 fun NearbyScreen(
     settings: DeviceSettings,
     networkStatus: NetworkStatus,
+    hasLocalNetworkPermission: Boolean,
+    discoveryStatus: String,
     peers: List<NearbyPeer>,
     bleSignals: List<BleNearbySignal>,
     bleStatus: String,
     bleActive: Boolean,
     wifiDirectState: WifiDirectState,
     selectedFiles: List<SelectedFile>,
+    onLocalNetworkPermissionResult: (Boolean) -> Unit,
     onAddFiles: (List<Uri>) -> Unit,
     onRemoveFile: (String) -> Unit,
     onClearFiles: () -> Unit,
@@ -106,6 +115,19 @@ fun NearbyScreen(
     onQuickQrSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val localNetPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = onLocalNetworkPermissionResult
+    )
+    var askedLocalNetOnce by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(hasLocalNetworkPermission) {
+        if (Build.VERSION.SDK_INT >= 37 && !hasLocalNetworkPermission && !askedLocalNetOnce) {
+            askedLocalNetOnce = true
+            localNetPermLauncher.launch(NetworkUtils.PERMISSION_ACCESS_LOCAL_NETWORK)
+        }
+    }
+
     val blePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -278,8 +300,8 @@ fun NearbyScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         RadarCanvas(
-                            isScanning = isVisible,
-                            isOnline = networkStatus.isConnected && isVisible,
+                            isScanning = isVisible && hasLocalNetworkPermission,
+                            isOnline = networkStatus.isConnected && isVisible && hasLocalNetworkPermission,
                             peerCount = peers.size,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -288,9 +310,10 @@ fun NearbyScreen(
                         Spacer(Modifier.height(6.dp))
                         val statusText = when {
                             !isVisible -> stringResource(R.string.nearby_status_hidden)
+                            !hasLocalNetworkPermission -> "Permissão de rede local necessária"
                             !networkStatus.isConnected -> stringResource(R.string.nearby_status_offline)
                             peers.isNotEmpty() -> "${peers.size} dispositivo(s) pronto(s) na rede"
-                            else -> stringResource(R.string.nearby_status_scanning)
+                            else -> discoveryStatus
                         }
                         Text(
                             text = statusText,
@@ -299,11 +322,29 @@ fun NearbyScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Envio direto sem fio • Qualidade original sem compressão",
+                            text = if (hasLocalNetworkPermission) {
+                                "Busca aparelhos com VeloShare aberto no mesmo Wi-Fi • Qualidade original"
+                            } else {
+                                "O Android 17 exige permissão de rede local para descobrir aparelhos próximos."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (Build.VERSION.SDK_INT >= 37 && !hasLocalNetworkPermission) {
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    localNetPermLauncher.launch(NetworkUtils.PERMISSION_ACCESS_LOCAL_NETWORK)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("grant_local_network_button")
+                            ) {
+                                Text("Permitir busca na rede local")
+                            }
+                        }
                     }
                 }
             }

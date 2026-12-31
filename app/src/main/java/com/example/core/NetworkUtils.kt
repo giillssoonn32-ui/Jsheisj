@@ -1,9 +1,13 @@
 package com.example.core
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import androidx.core.content.ContextCompat
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Collections
 
@@ -14,6 +18,35 @@ data class LocalNetworkInfo(
 )
 
 object NetworkUtils {
+    const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+    fun hasLocalNetworkPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= 37) {
+            ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun getBroadcastAddresses(): List<InetAddress> {
+        val result = mutableSetOf<InetAddress>()
+        runCatching {
+            val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
+            for (iface in interfaces) {
+                if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                for (interfaceAddr in iface.interfaceAddresses) {
+                    val broadcast = interfaceAddr.broadcast
+                    if (broadcast is Inet4Address && !broadcast.isLoopbackAddress) {
+                        result.add(broadcast)
+                    }
+                }
+            }
+        }
+        runCatching { result.add(InetAddress.getByName("255.255.255.255")) }
+        return result.toList()
+    }
+
     fun detectLocalNetwork(context: Context): LocalNetworkInfo {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val activeNetwork = cm?.activeNetwork

@@ -120,10 +120,14 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val nearbyPeers: StateFlow<List<NearbyPeer>> = discoveryManager.peers
+    val discoveryStatus: StateFlow<String> = discoveryManager.discoveryStatus
     val bleSignals: StateFlow<List<BleNearbySignal>> = bleManager.signals
     val bleStatus: StateFlow<String> = bleManager.statusMessage
     val bleActive: StateFlow<Boolean> = bleManager.isScanning
     val wifiDirectState: StateFlow<WifiDirectState> = wifiDirectManager.state
+
+    private val _hasLocalNetworkPermission = MutableStateFlow(NetworkUtils.hasLocalNetworkPermission(app))
+    val hasLocalNetworkPermission: StateFlow<Boolean> = _hasLocalNetworkPermission.asStateFlow()
 
     private val _apkShareSession = MutableStateFlow<ApkShareSession?>(null)
     val apkShareSession: StateFlow<ApkShareSession?> = _apkShareSession.asStateFlow()
@@ -223,10 +227,13 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun startNetworkEngine() {
         viewModelScope.launch(Dispatchers.IO) {
+            discoveryManager.setLocalDeviceId(shareServer.deviceId)
             val port = runCatching { shareServer.start(8765) }.getOrDefault(0)
+            val granted = NetworkUtils.hasLocalNetworkPermission(app)
+            _hasLocalNetworkPermission.value = granted
             refreshNetworkStatus(port)
             val currentSettings = settings.value
-            if (currentSettings.visibility == VisibilityMode.EVERYONE && port > 0) {
+            if (currentSettings.visibility == VisibilityMode.EVERYONE && port > 0 && granted) {
                 discoveryManager.startAdvertising(currentSettings.deviceName, port)
                 discoveryManager.startDiscovery()
             }
@@ -249,14 +256,28 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 val port = shareServer.listeningPort
                 if (port > 0) {
-                    if (s.visibility == VisibilityMode.EVERYONE) {
+                    val granted = NetworkUtils.hasLocalNetworkPermission(app)
+                    _hasLocalNetworkPermission.value = granted
+                    if (s.visibility == VisibilityMode.EVERYONE && granted) {
                         discoveryManager.startAdvertising(s.deviceName, port)
                         discoveryManager.startDiscovery()
-                    } else {
+                    } else if (s.visibility != VisibilityMode.EVERYONE) {
                         discoveryManager.release()
                     }
                     refreshNetworkStatus(port)
                 }
+            }
+        }
+    }
+
+    fun onLocalNetworkPermissionResult(granted: Boolean) {
+        _hasLocalNetworkPermission.value = granted
+        if (granted) {
+            rescanNearby()
+        } else {
+            discoveryManager.release()
+            viewModelScope.launch {
+                _events.emit("Permita 'Rede local / Dispositivos próximos' para descobrir outros aparelhos VeloShare.")
             }
         }
     }
@@ -323,13 +344,20 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun rescanNearby() {
         viewModelScope.launch(Dispatchers.IO) {
+            discoveryManager.setLocalDeviceId(shareServer.deviceId)
             if (shareServer.listeningPort <= 0) shareServer.start(8765)
+            val granted = NetworkUtils.hasLocalNetworkPermission(app)
+            _hasLocalNetworkPermission.value = granted
             refreshNetworkStatus()
             val s = settings.value
+            if (!granted) {
+                _events.emit("Permita acesso à rede local para encontrar aparelhos VeloShare próximos.")
+                return@launch
+            }
             if (s.visibility == VisibilityMode.EVERYONE) {
                 discoveryManager.startAdvertising(s.deviceName, shareServer.listeningPort)
                 discoveryManager.startDiscovery()
-                _events.emit("Busca de dispositivos atualizada.")
+                _events.emit("Busca de dispositivos VeloShare atualizada.")
             } else {
                 _events.emit("Altere a visibilidade para 'Todos' para descobrir aparelhos.")
             }
@@ -681,6 +709,31 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { _events.emit("Link de instalação copiado!") }
     }
 
+    fun shareApkInstallLink(context: Context) {
+        val session = _apkShareSession.value ?: return
+        val text = buildString {
+            append("Instale o VeloShare na mesma rede Wi-Fi:\n")
+            append(session.url)
+            if (!session.pin.isNullOrBlank()) {
+                append("\nPIN: ${session.pin}")
+            }
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Instalar VeloShare")
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(intent, "Enviar link de instalação (Bluetooth, WhatsApp, etc.)")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            viewModelScope.launch { _events.emit("Não foi possível abrir o compartilhamento de link.") }
+        }
+    }
+
     fun shareApkFileDirectly(context: Context) {
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) {
@@ -703,15 +756,28 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
                 type = "application/vnd.android.package-archive"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, "VeloShare.apk")
+                clipData = ClipData.newUri(context.contentResolver, "VeloShare.apk", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            // Explicitly propagate read permission to all resolved chooser targets
             runCatching {
-                context.startActivity(
-                    Intent.createChooser(intent, "Enviar VeloShare.apk (Quick Share / etc.)")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                val resInfos = context.packageManager.queryIntentActivities(intent, 0)
+                for (info in resInfos) {
+                    context.grantUriPermission(
+                        info.activityInfo.packageName,
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            runCatching {
+                val chooser = Intent.createChooser(intent, "Enviar VeloShare.apk (use Quick Share; Bluetooth bloqueia .apk)")
+                    .apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                context.startActivity(chooser)
             }.onFailure {
-                _events.emit("Nenhum app disponível para enviar o APK.")
+                _events.emit("Nenhum app disponível para enviar o APK. Use o QR Code ou envie o link.")
             }
         }
     }
@@ -892,10 +958,14 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = item.mimeType.ifBlank { "*/*" }
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, item.fileName, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching {
-            context.startActivity(Intent.createChooser(intent, "Compartilhar ${item.fileName}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val chooser = Intent.createChooser(intent, "Compartilhar ${item.fileName}").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
         }
     }
 
