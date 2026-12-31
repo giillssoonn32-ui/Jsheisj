@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.UninstallHelper
 import com.example.data.DeviceSettings
 import com.example.data.NetworkStatus
 import com.example.data.VisibilityMode
@@ -68,6 +69,9 @@ fun SettingsScreen(
     onUpdateVaultDefaultExpiry: (Int) -> Unit,
     onUpdateDefaultExpiry: (Int) -> Unit,
     onUpdateDarkTheme: (Boolean) -> Unit,
+    onEnableSecondaryTempMode: () -> Unit,
+    onDisableSecondaryTempMode: () -> Unit,
+    onUninstallApp: () -> Unit,
     onClearHistory: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -250,14 +254,67 @@ fun SettingsScreen(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf(15 to "15m", 60 to "1h", 1440 to "24h", 0 to "Fixo").forEach { (mins, label) ->
+                            listOf(60 to "1h", 1440 to "24h", 43200 to "30d", 0 to "Fixo").forEach { (mins, label) ->
                                 FilterChip(
                                     selected = settings.vaultDefaultExpiryMinutes == mins,
                                     onClick = { onUpdateVaultDefaultExpiry(mins) },
                                     label = { Text(label, maxLines = 1) },
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Secondary Phone Temporary Mode (30 days)
+            item {
+                val daysLeft = UninstallHelper.daysRemaining(settings.secondaryTempExpiresAtMs)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingSwitchRow(
+                            icon = VeloIcons.HourglassTop,
+                            title = "Modo temporário (30 dias)",
+                            subtitle = if (settings.secondaryTempModeEnabled) {
+                                if (daysLeft > 0) "Ativo • expira em $daysLeft dia(s)"
+                                else "Prazo encerrado • pronto para desinstalar"
+                            } else {
+                                "Ideal para celulares secundários: revoga pastas e pede desinstalação em 30 dias"
+                            },
+                            checked = settings.secondaryTempModeEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) onEnableSecondaryTempMode() else onDisableSecondaryTempMode()
+                            },
+                            tag = "toggle_secondary_temp_mode"
+                        )
+                        Text(
+                            text = "Por segurança, o Android não permite desinstalar em segredo; ao vencer os 30 dias, o app revoga todos os acessos e abre a tela de confirmação.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (settings.secondaryTempModeEnabled) {
+                            OutlinedButton(
+                                onClick = onUninstallApp,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_uninstall_now_button")
+                            ) {
+                                Text(
+                                    text = "Desinstalar VeloShare agora",
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }

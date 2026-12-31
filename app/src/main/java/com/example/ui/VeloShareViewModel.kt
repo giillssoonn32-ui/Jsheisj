@@ -18,6 +18,7 @@ import com.example.core.NearbyDiscoveryManager
 import com.example.core.NetworkUtils
 import com.example.core.QrCodeGenerator
 import com.example.core.ServerEventListener
+import com.example.core.UninstallHelper
 import com.example.core.VaultProtocolClient
 import com.example.core.VaultStorageHelper
 import com.example.core.WifiDirectManager
@@ -163,6 +164,12 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
     private val _remoteBrowser = MutableStateFlow<RemoteVaultBrowserState?>(null)
     val remoteBrowser: StateFlow<RemoteVaultBrowserState?> = _remoteBrowser.asStateFlow()
 
+    private val _isSecondaryTempExpired = MutableStateFlow(false)
+    val isSecondaryTempExpired: StateFlow<Boolean> = _isSecondaryTempExpired.asStateFlow()
+
+    @Volatile
+    private var tempExpiryCleanupDone = false
+
     private var outgoingPollJob: Job? = null
 
     private val _linkMode = MutableStateFlow(LinkPortalMode.SEND_FILES)
@@ -267,24 +274,55 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
                     _expiryMinutes.value = s.defaultExpiryMinutes
                     initializedDefaults = true
                 }
+                val now = System.currentTimeMillis()
+                val isTempExpired = s.secondaryTempModeEnabled &&
+                    s.secondaryTempExpiresAtMs > 0L &&
+                    now >= s.secondaryTempExpiresAtMs
+                if (isTempExpired) {
+                    if (!tempExpiryCleanupDone) {
+                        tempExpiryCleanupDone = true
+                        handleSecondaryTempExpiry()
+                    }
+                    _isSecondaryTempExpired.value = true
+                } else {
+                    tempExpiryCleanupDone = false
+                    _isSecondaryTempExpired.value = false
+                }
+
                 val port = shareServer.listeningPort
                 if (port > 0) {
                     val granted = NetworkUtils.hasLocalNetworkPermission(app)
                     _hasLocalNetworkPermission.value = granted
-                    if (s.visibility == VisibilityMode.EVERYONE && granted) {
+                    if (s.visibility == VisibilityMode.EVERYONE && granted && !isTempExpired) {
                         if (!discoveryManager.isAdvertisingAs(s.deviceName, port)) {
                             discoveryManager.startAdvertising(s.deviceName, port)
                         }
                         if (!discoveryManager.isActivelyScanning()) {
                             discoveryManager.startDiscovery()
                         }
-                    } else if (s.visibility != VisibilityMode.EVERYONE) {
+                    } else if (s.visibility != VisibilityMode.EVERYONE || isTempExpired) {
                         discoveryManager.release()
                     }
                     refreshNetworkStatus(port)
                 }
             }
         }
+    }
+
+    private suspend fun handleSecondaryTempExpiry() {
+        val roots = vaultRepo.getVaultRootsOnce()
+        val resolver = app.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        roots.forEach { root ->
+            runCatching {
+                resolver.releasePersistableUriPermission(Uri.parse(root.treeUri), flags)
+            }
+        }
+        vaultRepo.clearAllRoots()
+        vaultRepo.revokeAllOutboundGrants()
+        activeGrantsByToken.clear()
+        discoveryManager.release()
+        _events.emit("Período temporário de 30 dias encerrado: pastas e acessos foram revogados.")
     }
 
     fun onLocalNetworkPermissionResult(granted: Boolean) {
@@ -551,8 +589,15 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         _outgoingAccessRequest.value = null
     }
 
-    fun approveIncomingRequest(requestId: String, mode: VaultAccessMode) {
+    fun approveIncomingRequest(
+        requestId: String,
+        mode: VaultAccessMode,
+        enableTemp30Days: Boolean = true
+    ) {
         shareServer.approveAccessRequest(requestId, mode)
+        if (enableTemp30Days && !settings.value.secondaryTempModeEnabled) {
+            enableSecondaryTempMode(30)
+        }
     }
 
     fun rejectIncomingRequest(requestId: String) {
@@ -1210,6 +1255,33 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateDarkTheme(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.updateDarkTheme(enabled) }
+    }
+
+    fun enableSecondaryTempMode(days: Int = 30) {
+        viewModelScope.launch {
+            tempExpiryCleanupDone = false
+            _isSecondaryTempExpired.value = false
+            settingsRepo.enableSecondaryTempMode(days)
+            _events.emit("Modo temporário ativado: acesso expira em $days dias.")
+        }
+    }
+
+    fun disableSecondaryTempMode() {
+        viewModelScope.launch {
+            tempExpiryCleanupDone = false
+            _isSecondaryTempExpired.value = false
+            settingsRepo.disableSecondaryTempMode()
+            _events.emit("Modo temporário desativado. Este aparelho permanece permanente.")
+        }
+    }
+
+    fun requestUninstallApp(context: Context) {
+        val opened = UninstallHelper.openUninstallPrompt(context)
+        if (!opened) {
+            viewModelScope.launch {
+                _events.emit("Abra Configurações > Apps > VeloShare para desinstalar.")
+            }
+        }
     }
 
     private fun generateToken(): String {

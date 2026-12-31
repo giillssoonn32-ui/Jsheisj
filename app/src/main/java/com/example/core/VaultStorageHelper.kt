@@ -287,4 +287,111 @@ object VaultStorageHelper {
             }
         }.getOrNull()
     }
+
+    private fun resolveAuthorizedDocUri(
+        context: Context,
+        roots: List<VaultRootEntity>,
+        entryId: String,
+        docId: String
+    ): Pair<Uri, String>? {
+        val root = roots.firstOrNull { it.id.toString() == entryId } ?: return null
+        val rootUri = runCatching { Uri.parse(root.treeUri) }.getOrNull() ?: return null
+        if (!root.isFolder) {
+            val meta = FormatUtils.resolveSelectedFile(context, rootUri) ?: return null
+            return rootUri to meta.mimeType
+        }
+        val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(rootUri) }.getOrNull() ?: return null
+        val visited = mutableSetOf(treeDocId)
+        val queue = ArrayDeque<Pair<String, Int>>()
+        queue.add(treeDocId to 0)
+        while (queue.isNotEmpty() && visited.size <= MAX_FOLDERS_VISITED) {
+            val (parentDocId, depth) = queue.removeFirst()
+            val found = runCatching {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(rootUri, parentDocId)
+                var pair: Pair<Uri, String>? = null
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE
+                    ),
+                    null,
+                    null,
+                    null
+                )?.use { c ->
+                    val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (c.moveToNext()) {
+                        val candidateId = if (idIdx >= 0 && !c.isNull(idIdx)) c.getString(idIdx) else continue
+                        val mime = if (mimeIdx >= 0 && !c.isNull(mimeIdx)) c.getString(mimeIdx) else "application/octet-stream"
+                        if (candidateId == docId && mime != DocumentsContract.Document.MIME_TYPE_DIR) {
+                            pair = DocumentsContract.buildDocumentUriUsingTree(rootUri, docId) to mime
+                            break
+                        }
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR && depth < MAX_TRAVERSAL_DEPTH && visited.add(candidateId)) {
+                            queue.add(candidateId to (depth + 1))
+                        }
+                    }
+                }
+                pair
+            }.getOrNull()
+            if (found != null) return found
+        }
+        return null
+    }
+
+    /**
+     * Generates a lightweight JPEG thumbnail (~8–25 KB) for authorized photos and videos.
+     * Uses Android's native getDocumentThumbnail first, falling back to downsampled BitmapFactory.
+     */
+    fun loadPreviewThumbnailBytes(
+        context: Context,
+        roots: List<VaultRootEntity>,
+        entryId: String,
+        docId: String,
+        sizePx: Int = 360
+    ): ByteArray? {
+        val (docUri, mime) = resolveAuthorizedDocUri(context, roots, entryId, docId) ?: return null
+        if (!mime.startsWith("image/") && !mime.startsWith("video/")) return null
+
+        val nativeThumb = runCatching {
+            DocumentsContract.getDocumentThumbnail(
+                context.contentResolver,
+                docUri,
+                android.graphics.Point(sizePx, sizePx),
+                null
+            )
+        }.getOrNull()
+
+        val bitmap = nativeThumb ?: if (mime.startsWith("image/")) {
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(docUri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                }
+                var sample = 1
+                val maxDim = maxOf(opts.outWidth, opts.outHeight)
+                while (maxDim / sample > sizePx * 2) {
+                    sample *= 2
+                }
+                val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = sample.coerceAtLeast(1)
+                }
+                context.contentResolver.openInputStream(docUri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts)
+                }
+            }.getOrNull()
+        } else {
+            null
+        } ?: return null
+
+        return try {
+            java.io.ByteArrayOutputStream().use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+                out.toByteArray()
+            }
+        } finally {
+            runCatching { bitmap.recycle() }
+        }
+    }
 }

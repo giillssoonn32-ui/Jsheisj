@@ -207,7 +207,9 @@ data class DeviceSettings(
     val requireApprovalForVault: Boolean = true,
     val vaultDefaultExpiryMinutes: Int = 60,
     val defaultExpiryMinutes: Int = 60,
-    val darkTheme: Boolean = true
+    val darkTheme: Boolean = true,
+    val secondaryTempModeEnabled: Boolean = false,
+    val secondaryTempExpiresAtMs: Long = 0L
 )
 
 enum class FileCategory {

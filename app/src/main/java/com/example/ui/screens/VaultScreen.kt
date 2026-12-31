@@ -26,14 +26,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,11 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.FormatUtils
+import com.example.core.StandardVaultFolders
+import com.example.core.UninstallHelper
 import com.example.data.AuthorizedVaultItem
+import com.example.data.DeviceSettings
 import com.example.data.NearbyPeer
 import com.example.data.PendingIncomingAccessRequest
 import com.example.data.RemoteVaultBrowserState
@@ -62,11 +60,13 @@ import com.example.data.TrustedPeerEntity
 import com.example.data.VaultAccessMode
 import com.example.data.VaultRootEntity
 import com.example.ui.components.ManualConnectDialog
-import com.example.ui.components.iconForCategory
+import com.example.ui.components.QuickFolderPresetsRow
+import com.example.ui.components.RemoteVaultGalleryView
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun VaultScreen(
+    settings: DeviceSettings,
     vaultRoots: List<VaultRootEntity>,
     trustedPeers: List<TrustedPeerEntity>,
     nearbyPeers: List<NearbyPeer>,
@@ -84,6 +84,8 @@ fun VaultScreen(
     onCloseRemoteBrowser: () -> Unit,
     onShareAppInvite: () -> Unit,
     onReviewIncomingRequest: (PendingIncomingAccessRequest) -> Unit,
+    onUninstallApp: () -> Unit,
+    onDisableTempMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val folderPicker = rememberLauncherForActivityResult(
@@ -99,7 +101,7 @@ fun VaultScreen(
 
     if (remoteBrowser != null) {
         BackHandler { onCloseRemoteBrowser() }
-        RemoteVaultBrowserView(
+        RemoteVaultGalleryView(
             state = remoteBrowser,
             onBack = onCloseRemoteBrowser,
             onRefresh = onRefreshRemoteVault,
@@ -197,6 +199,71 @@ fun VaultScreen(
                 }
             }
 
+            // Active 30-day Temporary Mode Banner
+            if (settings.secondaryTempModeEnabled && settings.secondaryTempExpiresAtMs > 0L) {
+                item {
+                    val daysLeft = UninstallHelper.daysRemaining(settings.secondaryTempExpiresAtMs)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.HourglassTop,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (daysLeft > 0) "Modo temporário • $daysLeft dia(s) restante(s)"
+                                        else "Prazo temporário encerrado",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = "Ao vencer, todas as pastas são revogadas e o Android pede confirmação para desinstalar.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onUninstallApp,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("vault_temp_uninstall_button")
+                                ) {
+                                    Text("Desinstalar agora", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onDisableTempMode,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Desativar", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Pending Incoming Access Requests Banner
             if (incomingRequests.isNotEmpty()) {
                 items(incomingRequests, key = { it.requestId }) { req ->
@@ -255,12 +322,19 @@ fun VaultScreen(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             Text(
-                                text = "O acesso foi aceito, mas você ainda precisa escolher quais pastas ou arquivos este aparelho poderá ver.",
+                                text = "O acesso foi aceito! Toque em um atalho abaixo para liberar (o Android pede confirmação por pasta, uma única vez).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                             )
+                            QuickFolderPresetsRow(
+                                vaultRoots = vaultRoots,
+                                onPickPreset = { preset -> folderPicker.launch(preset.buildInitialUri()) }
+                            )
                             Button(
-                                onClick = { folderPicker.launch(null) },
+                                onClick = {
+                                    val next = StandardVaultFolders.nextMissingPreset(vaultRoots)
+                                    folderPicker.launch(next?.buildInitialUri())
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -269,7 +343,10 @@ fun VaultScreen(
                             ) {
                                 Icon(VeloIcons.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Liberar pasta agora")
+                                Text(
+                                    text = StandardVaultFolders.nextMissingPreset(vaultRoots)
+                                        ?.let { "Liberar ${it.label}" } ?: "Liberar pasta agora"
+                                )
                             }
                         }
                     }
@@ -468,6 +545,19 @@ fun VaultScreen(
                     }
                 }
             }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    QuickFolderPresetsRow(
+                        vaultRoots = vaultRoots,
+                        onPickPreset = { preset -> folderPicker.launch(preset.buildInitialUri()) }
+                    )
+                    Text(
+                        text = "Por segurança, o Android exige confirmar cada pasta uma vez (\"Usar esta pasta\"). Depois disso, ela fica liberada automaticamente.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             if (vaultRoots.isEmpty()) {
                 item {
@@ -659,208 +749,3 @@ private fun TrustedPeerCard(
     }
 }
 
-@Composable
-private fun RemoteVaultBrowserView(
-    state: RemoteVaultBrowserState,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    onPullFile: (AuthorizedVaultItem) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.peerName,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Cofre autorizado • ${state.accessMode.shortLabel} • ${state.host}:${state.port}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar arquivos")
-                    }
-                }
-            }
-
-            if (state.isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (!state.errorMessage.isNullOrBlank()) {
-                val isEmptyHint = state.errorMessage.contains("Nenhuma pasta") ||
-                    state.errorMessage.contains("está vazia") ||
-                    state.errorMessage.contains("perdeu permissão")
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isEmptyHint) {
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (isEmptyHint) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-                            else MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = if (isEmptyHint) "Falta liberar uma pasta em ${state.peerName}" else "Não foi possível carregar",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (isEmptyHint) MaterialTheme.colorScheme.onTertiaryContainer
-                                else MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                text = state.errorMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isEmptyHint) MaterialTheme.colorScheme.onTertiaryContainer
-                                else MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            if (isEmptyHint && state.errorMessage.contains("Nenhuma pasta")) {
-                                Text(
-                                    text = "1. No ${state.peerName}, abra a aba Cofre.\n2. Toque em \"Liberar pasta\" (ex.: DCIM, Fotos ou Downloads).\n3. Volte aqui e toque em \"Atualizar agora\".",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onRefresh,
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Text(if (isEmptyHint) "Atualizar agora" else "Tentar novamente")
-                            }
-                        }
-                    }
-                }
-            } else if (state.items.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Nenhuma pasta ou arquivo foi liberado no Cofre de ${state.peerName} ainda.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(20.dp)
-                        )
-                    }
-                }
-            } else {
-                items(state.items, key = { "${it.entryId}:${it.docId}" }) { item ->
-                    val key = "${item.entryId}:${item.docId}"
-                    val isDownloading = state.activeDownloads.contains(key)
-                    val isSaved = state.completedDownloads.contains(key)
-                    val category = FormatUtils.categoryForMime(item.mimeType, item.name)
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = iconForCategory(category),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${item.rootLabel} • ${FormatUtils.formatBytes(item.sizeBytes)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            when {
-                                isDownloading -> {
-                                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                    }
-                                }
-                                isSaved -> {
-                                    IconButton(onClick = { onPullFile(item) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = "Salvo",
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    IconButton(onClick = { onPullFile(item) }) {
-                                        Icon(
-                                            imageVector = VeloIcons.Download,
-                                            contentDescription = "Salvar no meu celular",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

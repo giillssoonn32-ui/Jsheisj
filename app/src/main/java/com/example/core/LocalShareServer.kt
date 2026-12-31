@@ -259,6 +259,10 @@ class LocalShareServer(
                 handleVaultDownload(output, headers["x-vault-token"], queryParams)
             }
 
+            method == "GET" && pathPart == "/api/vault/preview" -> {
+                handleVaultPreview(output, headers["x-vault-token"], queryParams)
+            }
+
             method == "POST" && pathPart == "/api/vault/revoke" -> {
                 val body = readBodyUtf8(input, headers["content-length"]?.toIntOrNull() ?: 0)
                 val token = runCatching { JSONObject(body).optString("token") }.getOrDefault("")
@@ -672,6 +676,67 @@ class LocalShareServer(
             put("items", arr)
         }.toString()
         sendJson(output, 200, "OK", resp)
+    }
+
+    private fun handleVaultPreview(
+        output: BufferedOutputStream,
+        token: String?,
+        queryParams: Map<String, String>
+    ) {
+        if (validateVaultToken(token) == null) {
+            sendText(output, 401, "Unauthorized", "Acesso revogado ou inválido.")
+            return
+        }
+        val entryId = queryParams["entryId"] ?: ""
+        val docId = queryParams["docId"] ?: ""
+        val wantThumb = queryParams["thumb"] == "1"
+        val roots = listener.getVaultRootsSnapshot()
+
+        if (wantThumb) {
+            val thumbBytes = VaultStorageHelper.loadPreviewThumbnailBytes(
+                context = context,
+                roots = roots,
+                entryId = entryId,
+                docId = docId,
+                sizePx = 360
+            )
+            if (thumbBytes != null && thumbBytes.isNotEmpty()) {
+                val headers = buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Content-Type: image/jpeg\r\n")
+                    append("Content-Length: ${thumbBytes.size}\r\n")
+                    append("Cache-Control: private, max-age=300\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                output.write(headers.toByteArray(StandardCharsets.ISO_8859_1))
+                output.write(thumbBytes)
+                output.flush()
+                return
+            }
+            sendText(output, 404, "Not Found", "Miniatura indisponível.")
+            return
+        }
+
+        val opened = VaultStorageHelper.openAuthorizedFile(context, roots, entryId, docId) ?: run {
+            sendText(output, 404, "Not Found", "Arquivo não está autorizado no cofre.")
+            return
+        }
+        val headers = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: ${opened.mimeType}\r\n")
+            if (opened.sizeBytes > 0L) append("Content-Length: ${opened.sizeBytes}\r\n")
+            append("Cache-Control: private, max-age=120\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(headers.toByteArray(StandardCharsets.ISO_8859_1))
+        opened.stream.use { input ->
+            val buf = ByteArray(32 * 1024)
+            var read: Int
+            while (input.read(buf).also { read = it } != -1) {
+                output.write(buf, 0, read)
+            }
+        }
+        output.flush()
     }
 
     private fun handleVaultDownload(

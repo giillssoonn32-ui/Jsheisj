@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,21 +48,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.StandardVaultFolders
 import com.example.data.AccessRequestStatus
 import com.example.data.OutgoingAccessRequest
 import com.example.data.PendingIncomingAccessRequest
 import com.example.data.VaultAccessMode
+import com.example.data.VaultRootEntity
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun IncomingAccessRequestDialog(
     request: PendingIncomingAccessRequest,
-    authorizedFolderCount: Int,
+    vaultRoots: List<VaultRootEntity>,
     onAuthorizeFolder: (android.net.Uri) -> Unit,
-    onApprove: (VaultAccessMode) -> Unit,
+    onApprove: (VaultAccessMode, Boolean) -> Unit,
     onReject: () -> Unit
 ) {
     var selectedMode by remember(request.requestId) { mutableStateOf(request.requestedMode) }
+    var enableTemp30Days by remember(request.requestId) { mutableStateOf(true) }
     val alreadyApproved = request.status == AccessRequestStatus.APPROVED_AWAITING_PIN
     val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
@@ -88,7 +92,9 @@ fun IncomingAccessRequestDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -122,75 +128,89 @@ fun IncomingAccessRequestDialog(
                     }
                 }
 
-                // Clear inline folder status & 1-tap picker so secondary phone never approves an empty vault by accident
-                if (authorizedFolderCount == 0) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
+                // Clear inline folder status & 1-tap guided presets for standard Android folders
+                val nextPreset = remember(vaultRoots) { StandardVaultFolders.nextMissingPreset(vaultRoots) }
+                val authorizedFolderCount = vaultRoots.size
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (authorizedFolderCount == 0) {
+                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (authorizedFolderCount == 0) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
+                        else MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
+                        if (authorizedFolderCount == 0) {
                             Text(
-                                text = "Nenhuma pasta liberada ainda!",
+                                text = "Libere as pastas que deseja compartilhar",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Escolha pelo menos uma pasta (ex.: DCIM, Fotos ou Downloads) para o outro celular conseguir visualizar os arquivos.",
+                                text = "O Android pede sua confirmação em cada pasta por segurança. Use os atalhos abaixo (1 toque por pasta).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f),
                                 textAlign = TextAlign.Center
                             )
-                            OutlinedButton(
-                                onClick = { folderPicker.launch(null) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("incoming_dialog_pick_folder")
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = VeloIcons.CreateNewFolder,
+                                    imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Liberar pasta agora")
+                                Text(
+                                    text = "$authorizedFolderCount pasta(s)/arquivo(s) pronto(s) para acesso",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                        QuickFolderPresetsRow(
+                            vaultRoots = vaultRoots,
+                            onPickPreset = { preset -> folderPicker.launch(preset.buildInitialUri()) }
+                        )
+
+                        OutlinedButton(
+                            onClick = { folderPicker.launch(nextPreset?.buildInitialUri()) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("incoming_dialog_pick_folder")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
+                                imageVector = VeloIcons.CreateNewFolder,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(18.dp)
                             )
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "$authorizedFolderCount pasta(s)/arquivo(s) pronto(s) para acesso",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.weight(1f)
+                                text = when {
+                                    nextPreset != null && authorizedFolderCount == 0 -> "Liberar ${nextPreset.label}"
+                                    nextPreset != null -> "Liberar próxima: ${nextPreset.label}"
+                                    else -> "Liberar outra pasta"
+                                },
+                                maxLines = 1
                             )
-                            TextButton(onClick = { folderPicker.launch(null) }) {
-                                Text("Mais")
-                            }
                         }
                     }
                 }
@@ -212,6 +232,37 @@ fun IncomingAccessRequestDialog(
                                 onClick = { selectedMode = mode },
                                 label = { Text(mode.shortLabel, maxLines = 1) },
                                 modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Modo temporário (30 dias)",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    text = "Revoga pastas e pede desinstalação em 30 dias",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = enableTemp30Days,
+                                onCheckedChange = { enableTemp30Days = it },
+                                modifier = Modifier.testTag("incoming_temp_30d_switch")
                             )
                         }
                     }
@@ -259,7 +310,7 @@ fun IncomingAccessRequestDialog(
         confirmButton = {
             if (!alreadyApproved) {
                 Button(
-                    onClick = { onApprove(selectedMode) },
+                    onClick = { onApprove(selectedMode, enableTemp30Days) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
                         contentColor = MaterialTheme.colorScheme.onSecondary
@@ -508,6 +559,77 @@ fun ManualConnectDialog(
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
                 Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+fun SecondaryTempExpiredDialog(
+    onUninstall: () -> Unit,
+    onRenew30Days: () -> Unit,
+    onMakePermanent: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { /* Keep prompt visible until user acts */ },
+        icon = {
+            Icon(
+                imageVector = VeloIcons.DeleteForever,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Período temporário de 30 dias encerrado",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Todas as pastas compartilhadas e os acessos remotos deste celular foram revogados automaticamente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Por segurança, o Android exige sua confirmação final para desinstalar o aplicativo. Toque abaixo para concluir a remoção.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                OutlinedButton(
+                    onClick = onRenew30Days,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Renovar por mais 30 dias")
+                }
+                TextButton(
+                    onClick = onMakePermanent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Manter permanente (desativar prazo)")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onUninstall,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                modifier = Modifier.testTag("expired_uninstall_button")
+            ) {
+                Text("Desinstalar agora")
             }
         }
     )

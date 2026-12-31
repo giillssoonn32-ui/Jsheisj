@@ -57,6 +57,7 @@ import com.example.ui.components.ActiveTransferBanner
 import com.example.ui.components.AppInviteQrDialog
 import com.example.ui.components.IncomingAccessRequestDialog
 import com.example.ui.components.OutgoingPinVerificationDialog
+import com.example.ui.components.SecondaryTempExpiredDialog
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LinkQrScreen
 import com.example.ui.screens.NearbyScreen
@@ -193,6 +194,7 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     val incomingRequests by viewModel.incomingAccessRequests.collectAsStateWithLifecycle()
     val outgoingRequest by viewModel.outgoingAccessRequest.collectAsStateWithLifecycle()
     val remoteBrowser by viewModel.remoteBrowser.collectAsStateWithLifecycle()
+    val isSecondaryTempExpired by viewModel.isSecondaryTempExpired.collectAsStateWithLifecycle()
 
     var reviewedRequest by remember { mutableStateOf<PendingIncomingAccessRequest?>(null) }
 
@@ -360,6 +362,7 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                         )
 
                         AppTab.VAULT -> VaultScreen(
+                            settings = settings,
                             vaultRoots = vaultRoots,
                             trustedPeers = trustedPeers,
                             nearbyPeers = peers,
@@ -378,7 +381,9 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                             onPullRemoteFile = viewModel::pullFileFromRemoteVault,
                             onCloseRemoteBrowser = viewModel::closeRemoteBrowser,
                             onShareAppInvite = { viewModel.shareAppInvite(context) },
-                            onReviewIncomingRequest = { req -> reviewedRequest = req }
+                            onReviewIncomingRequest = { req -> reviewedRequest = req },
+                            onUninstallApp = { viewModel.requestUninstallApp(context) },
+                            onDisableTempMode = viewModel::disableSecondaryTempMode
                         )
 
                         AppTab.LINK_QR -> LinkQrScreen(
@@ -427,6 +432,9 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                             onUpdateVaultDefaultExpiry = viewModel::updateVaultDefaultExpiry,
                             onUpdateDefaultExpiry = viewModel::updateDefaultExpiry,
                             onUpdateDarkTheme = viewModel::updateDarkTheme,
+                            onEnableSecondaryTempMode = { viewModel.enableSecondaryTempMode(30) },
+                            onDisableSecondaryTempMode = viewModel::disableSecondaryTempMode,
+                            onUninstallApp = { viewModel.requestUninstallApp(context) },
                             onClearHistory = viewModel::clearAllHistory,
                             onBack = { viewModel.selectTab(AppTab.NEARBY) }
                         )
@@ -446,15 +454,24 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     activeIncomingDialogReq?.let { req ->
         IncomingAccessRequestDialog(
             request = req,
-            authorizedFolderCount = vaultRoots.size,
+            vaultRoots = vaultRoots,
             onAuthorizeFolder = viewModel::authorizeVaultFolder,
-            onApprove = { chosenMode ->
-                viewModel.approveIncomingRequest(req.requestId, chosenMode)
+            onApprove = { chosenMode, enableTemp30Days ->
+                viewModel.approveIncomingRequest(req.requestId, chosenMode, enableTemp30Days)
             },
             onReject = {
                 reviewedRequest = null
                 viewModel.rejectIncomingRequest(req.requestId)
             }
+        )
+    }
+
+    // Global 30-day Temporary Mode Expired Dialog
+    if (isSecondaryTempExpired) {
+        SecondaryTempExpiredDialog(
+            onUninstall = { viewModel.requestUninstallApp(context) },
+            onRenew30Days = { viewModel.enableSecondaryTempMode(30) },
+            onMakePermanent = viewModel::disableSecondaryTempMode
         )
     }
 

@@ -119,6 +119,12 @@ interface VaultDao {
     @Query("UPDATE trusted_peers SET isRevoked = 1 WHERE token = :token")
     suspend fun revokeByToken(token: String)
 
+    @Query("DELETE FROM vault_roots")
+    suspend fun clearAllRoots()
+
+    @Query("UPDATE trusted_peers SET isRevoked = 1 WHERE direction = 'OUTBOUND_GRANT'")
+    suspend fun revokeAllOutboundGrants()
+
     @Query("DELETE FROM trusted_peers WHERE peerKey = :peerKey")
     suspend fun deleteTrustedPeer(peerKey: String)
 }
@@ -255,6 +261,10 @@ class VaultRepository(private val dao: VaultDao) {
     suspend fun revokeTrustedPeer(peerKey: String) = dao.revokeTrustedPeer(peerKey)
 
     suspend fun revokeByToken(token: String) = dao.revokeByToken(token)
+
+    suspend fun revokeAllOutboundGrants() = dao.revokeAllOutboundGrants()
+
+    suspend fun clearAllRoots() = dao.clearAllRoots()
 
     suspend fun deleteTrustedPeer(peerKey: String) = dao.deleteTrustedPeer(peerKey)
 }
