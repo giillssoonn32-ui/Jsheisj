@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.UninstallHelper
@@ -388,10 +389,16 @@ fun SettingsScreen(
                         DiagRow("Servidor embutido", if (networkStatus.isServerRunning) "Ativo" else "Parado")
                         DiagRow("Anúncio NSD/mDNS", if (networkStatus.isAdvertising) "Transmitindo" else "Pausado")
                         DiagRow("Descoberta NSD", if (networkStatus.isDiscovering) "Ativa" else "Inativa")
-                        DiagRow("Radar BLE", bleStatus)
-                        DiagRow("Wi-Fi Direct P2P", wifiDirectState.statusMessage)
+                        DiagRow("Radar BLE (opcional)", if (bleStatus == "Desativado") "Em espera (opcional)" else bleStatus)
+                        DiagRow("Wi-Fi Direct (opcional)", if (wifiDirectState.statusMessage == "Desativado") "Em espera (opcional)" else wifiDirectState.statusMessage)
                         DiagRow("Host P2P", wifiDirectState.groupOwnerIp.ifBlank { "-" })
                         DiagRow("Android SDK", "API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
+                        Text(
+                            text = "Com Servidor embutido e NSD ativos no Wi-Fi, o app já está 100% pronto. BLE e Wi-Fi Direct ficam em espera para economizar bateria e só são usados se você ativar na aba Próximos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }
@@ -526,18 +533,22 @@ private fun SettingSwitchRow(
 private fun DiagRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.width(12.dp))
         Text(
             text = value,
             fontFamily = JetBrainsMonoFontFamily,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

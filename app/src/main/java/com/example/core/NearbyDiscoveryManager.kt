@@ -50,6 +50,12 @@ class NearbyDiscoveryManager(private val context: Context) {
     private val _peers = MutableStateFlow<List<NearbyPeer>>(emptyList())
     val peers: StateFlow<List<NearbyPeer>> = _peers.asStateFlow()
 
+    private val _otherActiveHosts = MutableStateFlow<List<ActiveLanHost>>(emptyList())
+    val otherActiveHosts: StateFlow<List<ActiveLanHost>> = _otherActiveHosts.asStateFlow()
+
+    private val _isSweepActive = MutableStateFlow(false)
+    val isSweepActive: StateFlow<Boolean> = _isSweepActive.asStateFlow()
+
     private val _isAdvertising = MutableStateFlow(false)
     val isAdvertising: StateFlow<Boolean> = _isAdvertising.asStateFlow()
 
@@ -243,6 +249,7 @@ class NearbyDiscoveryManager(private val context: Context) {
         stopUdpListener()
         subnetScanJob?.cancel()
         subnetScanJob = null
+        _isSweepActive.value = false
         resolveQueue.clear()
         isResolving.set(false)
         val listener = discoveryListener
@@ -265,48 +272,60 @@ class NearbyDiscoveryManager(private val context: Context) {
                 val net = NetworkUtils.detectLocalNetwork(context)
                 if (net.isWifiOrLan && net.ipAddress.isNotBlank() && net.ipAddress != "127.0.0.1") {
                     _isDiscovering.value = true
+                    _isSweepActive.value = true
                     val subnetPrefix = net.ipAddress.substringBeforeLast(".")
                     if (_peers.value.isEmpty()) {
                         _discoveryStatus.value = "Varrendo Wi-Fi ($subnetPrefix.x)…"
                     }
 
-                    // Probe known paired hosts first for instant reconnection
-                    for ((host, port) in knownHosts.entries) {
-                        if (host != net.ipAddress) {
-                            SubnetPeerScanner.probeKnownHost(host, port, localDeviceId) { peer ->
-                                upsertPeer(peer)
+                    val summary = try {
+                        // Probe known paired hosts first for instant reconnection
+                        for ((host, port) in knownHosts.entries) {
+                            if (host != net.ipAddress) {
+                                SubnetPeerScanner.probeKnownHost(host, port, localDeviceId) { peer ->
+                                    upsertPeer(peer)
+                                }
                             }
                         }
-                    }
 
-                    // Single-socket TCP /api/ping sweep across the local /24 subnet
-                    val summary = SubnetPeerScanner.scanSubnet(
-                        localIp = net.ipAddress,
-                        localDeviceId = localDeviceId,
-                        onProgress = { pct ->
-                            if (_peers.value.isEmpty()) {
-                                _discoveryStatus.value = "Varrendo Wi-Fi $subnetPrefix.x ($pct%)…"
+                        // Fast TCP /api/ping sweep across the local /24 subnet (~3s)
+                        SubnetPeerScanner.scanSubnet(
+                            localIp = net.ipAddress,
+                            localDeviceId = localDeviceId,
+                            onProgress = { pct ->
+                                if (_peers.value.isEmpty()) {
+                                    _discoveryStatus.value = "Varrendo Wi-Fi $subnetPrefix.x ($pct%)…"
+                                }
                             }
+                        ) { peer ->
+                            upsertPeer(peer)
                         }
-                    ) { peer ->
-                        upsertPeer(peer)
+                    } finally {
+                        _isSweepActive.value = false
                     }
 
                     pruneStalePeers()
+                    val peerIps = _peers.value.map { it.host }.toSet()
+                    _otherActiveHosts.value = summary.otherActiveHosts.filterNot { it.ip in peerIps }
+
                     _discoveryStatus.value = when {
                         summary.blockedByPermission ->
                             "Rede local bloqueada pelo Android. Libere em Ajustes → Apps → VeloShare → Permissões."
                         _peers.value.isNotEmpty() ->
                             "${_peers.value.size} dispositivo(s) VeloShare pronto(s)"
+                        _otherActiveHosts.value.isNotEmpty() ->
+                            "${_otherActiveHosts.value.size} aparelho(s) ativo(s) no Wi-Fi sem o VeloShare aberto"
                         else ->
-                            "Nenhum outro VeloShare aberto em $subnetPrefix.x"
+                            "Varredura concluída em $subnetPrefix.x (nenhum VeloShare aberto)"
                     }
                 } else {
+                    _isSweepActive.value = false
+                    _otherActiveHosts.value = emptyList()
                     _discoveryStatus.value = "Conecte ambos os celulares no mesmo Wi-Fi"
                 }
 
-                // Re-scan gently: faster if nothing found yet, slower once connected
-                delay(if (_peers.value.isEmpty()) 8_000L else 20_000L)
+                // Re-scan gently in background while instant NSD + UDP listeners stay active
+                delay(if (_peers.value.isEmpty()) 15_000L else 30_000L)
             }
         }
     }
@@ -497,6 +516,7 @@ class NearbyDiscoveryManager(private val context: Context) {
         current.removeAll { it.id == peer.id || (it.host == peer.host && it.port == peer.port) }
         current.add(peer)
         _peers.value = current.sortedBy { it.name.lowercase() }
+        _otherActiveHosts.value = _otherActiveHosts.value.filterNot { it.ip == peer.host }
         _discoveryStatus.value = "${current.size} dispositivo(s) VeloShare pronto(s)"
     }
 

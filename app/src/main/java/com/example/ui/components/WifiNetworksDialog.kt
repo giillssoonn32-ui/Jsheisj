@@ -120,6 +120,22 @@ fun WifiNetworksDialog(
         refreshScan()
     }
 
+    LaunchedEffect(snapshot.isScanning) {
+        if (snapshot.isScanning) {
+            kotlinx.coroutines.delay(6_000L)
+            if (snapshot.isScanning) {
+                val updated = WifiNetworksScanner.readSnapshot(context, isScanning = false)
+                snapshot = if (updated.networks.isNotEmpty()) {
+                    updated
+                } else {
+                    updated.copy(
+                        statusMessage = "Busca finalizada. Toque em 'Abrir ajustes Wi-Fi completos' se alguma rede não apareceu."
+                    )
+                }
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {

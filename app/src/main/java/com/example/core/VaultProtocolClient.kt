@@ -276,6 +276,123 @@ object VaultProtocolClient {
         ok
     }
 
+    /**
+     * Fetches a remote vault file into cacheDir/shared/ so it can be displayed reliably
+     * (handling EXIF orientation cleanly via Coil) and opened in the phone's Gallery / Photos app.
+     * Tries /api/vault/preview first, then automatically falls back to /api/vault/download
+     * if the secondary phone runs an older APK or rejects the preview route.
+     */
+    suspend fun fetchVaultFileToCache(
+        context: Context,
+        host: String,
+        port: Int,
+        token: String,
+        item: AuthorizedVaultItem
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val safeName = item.name.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .take(80)
+                .ifBlank { "media.bin" }
+            val stableHash = "${item.entryId}:${item.docId}:${item.sizeBytes}:${item.lastModifiedMs}"
+                .hashCode()
+                .toUInt()
+                .toString(16)
+            val target = File(sharedDir, "preview_${stableHash}_$safeName")
+            if (target.exists() && target.length() > 0L) {
+                return@runCatching target
+            }
+
+            val qEntry = URLEncoder.encode(item.entryId, "UTF-8")
+            val qDoc = URLEncoder.encode(item.docId, "UTF-8")
+            val urlsToTry = listOf(
+                "http://$host:$port/api/vault/preview?entryId=$qEntry&docId=$qDoc",
+                "http://$host:$port/api/vault/download?entryId=$qEntry&docId=$qDoc"
+            )
+
+            var lastError: Throwable? = null
+            for (urlStr in urlsToTry) {
+                val tmp = File(sharedDir, "${target.name}.tmp")
+                var conn: HttpURLConnection? = null
+                try {
+                    val url = URL(urlStr)
+                    conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 30000
+                        setRequestProperty("X-Vault-Token", token)
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        val msg = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                        lastError = VaultHttpException(code, "HTTP $code${if (msg.isNotBlank()) ": $msg" else ""}")
+                        // Auth failure won't succeed on fallback route either
+                        if (code == 401 || code == 403) break
+                        continue
+                    }
+                    conn.inputStream.use { input ->
+                        FileOutputStream(tmp).use { fos ->
+                            input.copyTo(fos, bufferSize = 32 * 1024)
+                        }
+                    }
+                    if (tmp.exists() && tmp.length() > 0L) {
+                        if (target.exists()) target.delete()
+                        if (!tmp.renameTo(target)) {
+                            tmp.copyTo(target, overwrite = true)
+                            tmp.delete()
+                        }
+                        return@runCatching target
+                    } else {
+                        lastError = Exception("Resposta vazia do outro celular.")
+                    }
+                } catch (e: Throwable) {
+                    lastError = e
+                } finally {
+                    runCatching { tmp.delete() }
+                    runCatching { conn?.disconnect() }
+                }
+            }
+            throw (lastError ?: Exception("Não foi possível carregar o arquivo."))
+        }
+    }
+
+    /**
+     * Opens a cached/local file via Android's app chooser so the user can pick
+     * Google Fotos, Galeria Samsung, Fotos Motorola, VLC, PDF reader, etc.
+     */
+    fun openFileInExternalApp(
+        context: Context,
+        file: File,
+        mimeType: String,
+        title: String = "Abrir com…"
+    ): Boolean {
+        return runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            val viewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType.ifBlank { "*/*" })
+                clipData = android.content.ClipData.newRawUri(title, uri)
+                addFlags(
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            }
+            val chooser = android.content.Intent.createChooser(viewIntent, title).apply {
+                clipData = android.content.ClipData.newRawUri(title, uri)
+                addFlags(
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            }
+            context.startActivity(chooser)
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun revokeRemoteToken(host: String, port: Int, token: String) =
         withContext(Dispatchers.IO) {
             runCatching {

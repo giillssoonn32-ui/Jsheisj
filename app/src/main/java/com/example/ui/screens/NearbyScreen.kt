@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,8 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.ActiveLanHost
 import com.example.core.FormatUtils
 import com.example.core.NetworkUtils
+import com.example.core.WifiNetworksScanner
 import com.example.data.BleNearbySignal
 import com.example.data.DeviceSettings
 import com.example.data.NearbyPeer
@@ -85,6 +88,8 @@ fun NearbyScreen(
     hasLocalNetworkPermission: Boolean,
     discoveryStatus: String,
     peers: List<NearbyPeer>,
+    otherActiveHosts: List<ActiveLanHost> = emptyList(),
+    isSweepActive: Boolean = false,
     bleSignals: List<BleNearbySignal>,
     bleStatus: String,
     bleActive: Boolean,
@@ -348,8 +353,51 @@ fun NearbyScreen(
                             .padding(horizontal = 18.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        val context = LocalContext.current
+                        val currentSsid = remember(networkStatus.ipAddress, hasLocalNetworkPermission, isSweepActive) {
+                            if (WifiNetworksScanner.hasScanPermission(context)) {
+                                WifiNetworksScanner.readCurrentSsid(context)
+                            } else ""
+                        }
+                        val subnetShort = remember(networkStatus.ipAddress) {
+                            if (networkStatus.isConnected && networkStatus.ipAddress.contains(".")) {
+                                "${networkStatus.ipAddress.substringBeforeLast(".")}.x"
+                            } else ""
+                        }
+
+                        if (currentSsid.isNotBlank() || subnetShort.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Wifi,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = when {
+                                            currentSsid.isNotBlank() -> "Rede atual: $currentSsid"
+                                            else -> "Sub-rede Wi-Fi: $subnetShort"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
                         RadarCanvas(
-                            isScanning = isVisible && hasLocalNetworkPermission,
+                            isScanning = isSweepActive && isVisible && hasLocalNetworkPermission,
                             isOnline = networkStatus.isConnected && isVisible && hasLocalNetworkPermission,
                             peerCount = peers.size,
                             modifier = Modifier
@@ -361,7 +409,9 @@ fun NearbyScreen(
                             !isVisible -> stringResource(R.string.nearby_status_hidden)
                             !hasLocalNetworkPermission -> "Permissão de rede local necessária"
                             !networkStatus.isConnected -> stringResource(R.string.nearby_status_offline)
-                            peers.isNotEmpty() -> "${peers.size} dispositivo(s) pronto(s) na rede"
+                            peers.isNotEmpty() -> "${peers.size} com VeloShare aberto na rede"
+                            isSweepActive -> "Varrendo a rede Wi-Fi…"
+                            otherActiveHosts.isNotEmpty() -> "${otherActiveHosts.size} aparelho(s) ativo(s) no Wi-Fi"
                             else -> discoveryStatus
                         }
                         Text(
@@ -371,10 +421,10 @@ fun NearbyScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (hasLocalNetworkPermission) {
-                                "Busca aparelhos com VeloShare aberto no mesmo Wi-Fi • Qualidade original"
-                            } else {
-                                "O Android 17 exige permissão de rede local para descobrir aparelhos próximos."
+                            text = when {
+                                !hasLocalNetworkPermission -> "O Android 17 exige permissão de rede local para descobrir aparelhos próximos."
+                                isSweepActive -> "Procurando aparelhos com VeloShare e outros dispositivos ativos (~3s)…"
+                                else -> "Busca rápida no Wi-Fi • Qualidade original"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -392,6 +442,23 @@ fun NearbyScreen(
                                     .testTag("grant_local_network_button")
                             ) {
                                 Text("Permitir busca na rede local")
+                            }
+                        } else if (!isSweepActive && isVisible && hasLocalNetworkPermission && networkStatus.isConnected) {
+                            Spacer(Modifier.height(10.dp))
+                            FilledTonalButton(
+                                onClick = onRescan,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("radar_rescan_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Buscar novamente", maxLines = 1)
                             }
                         }
                     }
@@ -860,7 +927,85 @@ fun NearbyScreen(
                         }
                     }
                 }
-            } else {
+            }
+
+            if (otherActiveHosts.isNotEmpty()) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Text(
+                            text = "Outros aparelhos ativos neste Wi-Fi (${otherActiveHosts.size})",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Conectados na mesma rede, mas sem o VeloShare aberto agora. Por privacidade, o Android não exibe o modelo deles — abra o app lá ou envie o convite.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(otherActiveHosts, key = { "host_${it.ip}" }) { host ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("active_host_card_${host.ip}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Smartphone,
+                                    contentDescription = stringResource(R.string.cd_device_avatar),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = host.hostName.ifBlank { "Aparelho ativo" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = host.ip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onShareAppApk,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("invite_host_${host.ip}")
+                            ) {
+                                Text("Convite", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (peers.isEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(22.dp),

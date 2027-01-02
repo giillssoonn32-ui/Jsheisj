@@ -723,20 +723,23 @@ class LocalShareServer(
         }
         val headers = buildString {
             append("HTTP/1.1 200 OK\r\n")
-            append("Content-Type: ${opened.mimeType}\r\n")
+            append("Content-Type: ${opened.mimeType.ifBlank { "application/octet-stream" }}\r\n")
             if (opened.sizeBytes > 0L) append("Content-Length: ${opened.sizeBytes}\r\n")
+            append("Accept-Ranges: none\r\n")
             append("Cache-Control: private, max-age=120\r\n")
             append("Connection: close\r\n\r\n")
         }
-        output.write(headers.toByteArray(StandardCharsets.ISO_8859_1))
-        opened.stream.use { input ->
-            val buf = ByteArray(32 * 1024)
-            var read: Int
-            while (input.read(buf).also { read = it } != -1) {
-                output.write(buf, 0, read)
+        runCatching {
+            output.write(headers.toByteArray(StandardCharsets.ISO_8859_1))
+            opened.stream.use { input ->
+                val buf = ByteArray(32 * 1024)
+                var read: Int
+                while (input.read(buf).also { read = it } != -1) {
+                    output.write(buf, 0, read)
+                }
             }
+            output.flush()
         }
-        output.flush()
     }
 
     private fun handleVaultDownload(

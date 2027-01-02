@@ -47,11 +47,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +69,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,11 +79,14 @@ import coil.request.ImageRequest
 import com.example.core.FormatUtils
 import com.example.core.StandardFolderPreset
 import com.example.core.StandardVaultFolders
+import com.example.core.VaultProtocolClient
 import com.example.data.AuthorizedVaultItem
 import com.example.data.RemoteVaultBrowserState
 import com.example.data.VaultRootEntity
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VeloIcons
+import kotlinx.coroutines.launch
+import java.io.File
 import java.net.URLEncoder
 
 private enum class RemoteMediaFilter(val label: String) {
@@ -150,11 +156,50 @@ fun RemoteVaultGalleryView(
     onPullFile: (AuthorizedVaultItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var searchQuery by rememberSaveable(state.peerId) { mutableStateOf("") }
     var mediaFilter by rememberSaveable(state.peerId) { mutableStateOf(RemoteMediaFilter.ALL) }
     var selectedFolder by rememberSaveable(state.peerId) { mutableStateOf("") }
     var isGridMode by rememberSaveable(state.peerId) { mutableStateOf(true) }
     var previewItem by remember { mutableStateOf<AuthorizedVaultItem?>(null) }
+    var openingExternalName by remember { mutableStateOf<String?>(null) }
+
+    fun openExternally(item: AuthorizedVaultItem) {
+        if (openingExternalName != null) return
+        openingExternalName = item.name
+        scope.launch {
+            val result = VaultProtocolClient.fetchVaultFileToCache(
+                context = context,
+                host = state.host,
+                port = state.port,
+                token = state.token,
+                item = item
+            )
+            openingExternalName = null
+            result.onSuccess { file ->
+                val ok = VaultProtocolClient.openFileInExternalApp(
+                    context = context,
+                    file = file,
+                    mimeType = item.mimeType,
+                    title = "Abrir ${item.name} com…"
+                )
+                if (!ok) {
+                    Toast.makeText(
+                        context,
+                        "Nenhum aplicativo encontrado para abrir este arquivo.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    "Não foi possível abrir '${item.name}': ${err.message ?: "erro de conexão"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     val availableFolders = remember(state.items) {
         state.items.map { topFolderName(it.rootLabel) }.distinct().sorted()
@@ -391,7 +436,7 @@ fun RemoteVaultGalleryView(
                                     if (item.mimeType.startsWith("image/")) {
                                         previewItem = item
                                     } else {
-                                        onPullFile(item)
+                                        openExternally(item)
                                     }
                                 },
                                 onDownload = { onPullFile(item) }
@@ -414,12 +459,41 @@ fun RemoteVaultGalleryView(
                                 isDownloading = state.activeDownloads.contains(key),
                                 isSaved = state.completedDownloads.contains(key),
                                 onOpenPreview = {
-                                    if (item.mimeType.startsWith("image/")) previewItem = item else onPullFile(item)
+                                    if (item.mimeType.startsWith("image/")) previewItem = item else openExternally(item)
                                 },
                                 onDownload = { onPullFile(item) }
                             )
                         }
                     }
+                }
+            }
+        }
+
+        if (openingExternalName != null) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.inverseOnSurface
+                    )
+                    Text(
+                        text = "Abrindo ${openingExternalName}…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -440,6 +514,25 @@ fun RemoteVaultGalleryView(
             onPrev = { if (idx > 0) previewItem = imageItems[idx - 1] },
             onNext = { if (idx in 0 until (imageItems.size - 1)) previewItem = imageItems[idx + 1] },
             onDownload = { onPullFile(current) },
+            onOpenExternal = { cachedFile ->
+                if (cachedFile != null) {
+                    val ok = VaultProtocolClient.openFileInExternalApp(
+                        context = context,
+                        file = cachedFile,
+                        mimeType = current.mimeType,
+                        title = "Abrir ${current.name} com…"
+                    )
+                    if (!ok) {
+                        Toast.makeText(
+                            context,
+                            "Nenhum aplicativo encontrado para abrir esta imagem.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else {
+                    openExternally(current)
+                }
+            },
             onDismiss = { previewItem = null }
         )
     }
@@ -750,18 +843,43 @@ private fun RemotePhotoPreviewDialog(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onDownload: () -> Unit,
+    onOpenExternal: (File?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var scale by remember(item.entryId, item.docId) { mutableFloatStateOf(1f) }
     var offset by remember(item.entryId, item.docId) { mutableStateOf(Offset.Zero) }
+    var retryTick by remember(item.entryId, item.docId) { mutableIntStateOf(0) }
+    var cachedFile by remember(item.entryId, item.docId) { mutableStateOf<File?>(null) }
+    var isLoadingPreview by remember(item.entryId, item.docId) { mutableStateOf(true) }
+    var previewError by remember(item.entryId, item.docId) { mutableStateOf<String?>(null) }
 
-    val fullRequest = remember(state.host, state.port, state.token, item.entryId, item.docId) {
-        ImageRequest.Builder(context)
-            .data(vaultPreviewUrl(state, item, thumb = false))
-            .addHeader("X-Vault-Token", state.token)
-            .crossfade(true)
-            .build()
+    LaunchedEffect(state.host, state.port, state.token, item.entryId, item.docId, retryTick) {
+        isLoadingPreview = true
+        previewError = null
+        cachedFile = null
+        val result = VaultProtocolClient.fetchVaultFileToCache(
+            context = context,
+            host = state.host,
+            port = state.port,
+            token = state.token,
+            item = item
+        )
+        result.onSuccess { file ->
+            cachedFile = file
+            isLoadingPreview = false
+        }.onFailure { err ->
+            val msg = when {
+                err is VaultProtocolClient.VaultHttpException && err.statusCode == 401 ->
+                    "Acesso expirado ou revogado no outro celular (HTTP 401)."
+                err is VaultProtocolClient.VaultHttpException ->
+                    "O outro celular retornou HTTP ${err.statusCode}."
+                else ->
+                    "Não foi possível baixar a prévia (${err.message ?: "verifique o Wi-Fi"})."
+            }
+            previewError = msg
+            isLoadingPreview = false
+        }
     }
 
     Dialog(
@@ -807,6 +925,16 @@ private fun RemotePhotoPreviewDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    IconButton(
+                        onClick = { onOpenExternal(cachedFile) },
+                        modifier = Modifier.testTag("preview_open_external_icon")
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.OpenInNew,
+                            contentDescription = "Abrir na galeria ou outro app",
+                            tint = Color.White
+                        )
+                    }
                 }
 
                 // Zoomable image canvas
@@ -839,30 +967,85 @@ private fun RemotePhotoPreviewDialog(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    SubcomposeAsyncImage(
-                        model = fullRequest,
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Fit,
-                        loading = {
-                            CircularProgressIndicator(color = Color.White)
-                        },
-                        error = {
-                            Text(
-                                text = "Não foi possível carregar a prévia desta imagem.",
-                                color = Color.White.copy(alpha = 0.75f),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(24.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = offset.x
-                                translationY = offset.y
+                    when {
+                        isLoadingPreview -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(color = Color.White)
+                                Text(
+                                    text = "Carregando foto…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.75f)
+                                )
                             }
-                    )
+                        }
+                        previewError != null -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(24.dp)
+                            ) {
+                                Text(
+                                    text = previewError ?: "Não foi possível carregar a prévia desta imagem.",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedButton(
+                                        onClick = { retryTick++ },
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+                                    ) {
+                                        Text("Tentar novamente", color = Color.White)
+                                    }
+                                    Button(onClick = { onOpenExternal(null) }) {
+                                        Text("Abrir em app")
+                                    }
+                                }
+                            }
+                        }
+                        cachedFile != null -> {
+                            val localRequest = remember(cachedFile) {
+                                ImageRequest.Builder(context)
+                                    .data(cachedFile)
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            SubcomposeAsyncImage(
+                                model = localRequest,
+                                contentDescription = item.name,
+                                contentScale = ContentScale.Fit,
+                                loading = {
+                                    CircularProgressIndicator(color = Color.White)
+                                },
+                                error = {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(24.dp)
+                                    ) {
+                                        Text(
+                                            text = "Formato de imagem não suportado na prévia interna.",
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(onClick = { onOpenExternal(cachedFile) }) {
+                                            Text("Abrir na galeria do celular")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        translationX = offset.x
+                                        translationY = offset.y
+                                    }
+                            )
+                        }
+                    }
                 }
 
                 // Footer controls
@@ -885,7 +1068,7 @@ private fun RemotePhotoPreviewDialog(
                             )
                         }
                         Text(
-                            text = "Toque duplo ou pinça para zoom",
+                            text = "Toque duplo ou pinça",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.55f)
                         )
@@ -897,37 +1080,61 @@ private fun RemotePhotoPreviewDialog(
                         }
                     }
 
-                    Button(
-                        onClick = onDownload,
-                        enabled = !isDownloading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSaved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("preview_download_original_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        when {
-                            isDownloading -> {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Baixando…")
-                            }
-                            isSaved -> {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Salvo! Baixar novamente")
-                            }
-                            else -> {
-                                Icon(VeloIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Baixar em qualidade original (${FormatUtils.formatBytes(item.sizeBytes)})")
+                        OutlinedButton(
+                            onClick = { onOpenExternal(cachedFile) },
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("preview_open_gallery_button")
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.PhotoLibrary,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Galeria / app", color = Color.White, maxLines = 1)
+                        }
+
+                        Button(
+                            onClick = onDownload,
+                            enabled = !isDownloading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSaved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(50.dp)
+                                .testTag("preview_download_original_button")
+                        ) {
+                            when {
+                                isDownloading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Baixando…", maxLines = 1)
+                                }
+                                isSaved -> {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Salvo!", maxLines = 1)
+                                }
+                                else -> {
+                                    Icon(VeloIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Baixar", maxLines = 1)
+                                }
                             }
                         }
                     }

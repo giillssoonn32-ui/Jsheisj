@@ -164,6 +164,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
     val hasLocalNetworkPermission by viewModel.hasLocalNetworkPermission.collectAsStateWithLifecycle()
     val discoveryStatus by viewModel.discoveryStatus.collectAsStateWithLifecycle()
     val peers by viewModel.nearbyPeers.collectAsStateWithLifecycle()
+    val otherActiveHosts by viewModel.otherActiveHosts.collectAsStateWithLifecycle()
+    val isSweepActive by viewModel.isSweepActive.collectAsStateWithLifecycle()
     val bleSignals by viewModel.bleSignals.collectAsStateWithLifecycle()
     val bleStatus by viewModel.bleStatus.collectAsStateWithLifecycle()
     val bleActive by viewModel.bleActive.collectAsStateWithLifecycle()
@@ -318,6 +320,8 @@ private fun VeloShareRoot(viewModel: VeloShareViewModel) {
                             hasLocalNetworkPermission = hasLocalNetworkPermission,
                             discoveryStatus = discoveryStatus,
                             peers = peers,
+                            otherActiveHosts = otherActiveHosts,
+                            isSweepActive = isSweepActive,
                             bleSignals = bleSignals,
                             bleStatus = bleStatus,
                             bleActive = bleActive,

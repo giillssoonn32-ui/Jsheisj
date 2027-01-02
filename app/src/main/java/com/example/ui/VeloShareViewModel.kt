@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.VeloShareApp
+import com.example.core.ActiveLanHost
 import com.example.core.BleProximityManager
 import com.example.core.FormatUtils
 import com.example.core.LocalShareServer
@@ -121,6 +122,8 @@ class VeloShareViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val nearbyPeers: StateFlow<List<NearbyPeer>> = discoveryManager.peers
+    val otherActiveHosts: StateFlow<List<ActiveLanHost>> = discoveryManager.otherActiveHosts
+    val isSweepActive: StateFlow<Boolean> = discoveryManager.isSweepActive
     val discoveryStatus: StateFlow<String> = discoveryManager.discoveryStatus
     val bleSignals: StateFlow<List<BleNearbySignal>> = bleManager.signals
     val bleStatus: StateFlow<String> = bleManager.statusMessage
